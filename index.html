@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>readalong-tracker</title>
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+  <main>
+    <header>
+      <h1>跟读跟踪</h1>
+      <p class="lede">音频留在这台设备上。这页只看有没有跟上目标文本。</p>
+    </header>
+    <div id="picker" class="picker"></div>
+    <p id="unclear" class="banner" hidden>没听清</p>
+    <div id="words" class="words"></div>
+    <p id="raw" class="raw"></p>
+    <div class="legend">
+      <span class="word preview">预览</span>
+      <span class="word matched">跟上</span>
+      <span class="word missed">漏了</span>
+      <span class="word wrong">读错</span>
+      <span class="word extra">多读</span>
+    </div>
+    <div class="actions">
+      <button id="play" type="button">播放脚本</button>
+      <button id="mic" type="button">开启麦克风</button>
+      <button id="stop" type="button" disabled>停止</button>
+    </div>
+    <p id="status" class="status"></p>
+  </main>
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,149 @@
+:root {
+  color-scheme: light;
+  --bg: #f4f0e8;
+  --ink: #1d1a16;
+  --muted: #6f685e;
+  --match: #1c6b43;
+  --match-bg: #e4f3e9;
+  --preview: #8a5710;
+  --preview-bg: #fff1d6;
+  --miss: #6f685e;
+  --wrong: #9c2f2c;
+  --wrong-bg: #fdeceb;
+  --line: #ddd4c6;
+  font-family: "Iowan Old Style", Palatino, "Palatino Linotype", Georgia, serif;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+main {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 2.5rem 1.25rem 4rem;
+}
+
+h1 {
+  margin: 0 0 0.35rem;
+  font-size: 2rem;
+  font-weight: 600;
+}
+
+.lede,
+.raw,
+.status {
+  color: var(--muted);
+}
+
+.picker,
+.actions,
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.picker {
+  margin-top: 1.25rem;
+}
+
+button {
+  font: 0.95rem/1.2 ui-sans-serif, system-ui, sans-serif;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 0.45rem 0.85rem;
+  cursor: pointer;
+}
+
+button[aria-pressed="true"] {
+  background: var(--ink);
+  color: #fff;
+  border-color: var(--ink);
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.banner {
+  margin: 1rem 0 0;
+  color: var(--preview);
+  font-family: ui-sans-serif, system-ui, sans-serif;
+}
+
+.words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin: 1.25rem 0 0.75rem;
+  font-size: 1.7rem;
+  line-height: 1.35;
+}
+
+.word {
+  padding: 0.05rem 0.35rem;
+  border-radius: 0.35rem;
+}
+
+.word small {
+  display: block;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.72rem;
+  line-height: 1.2;
+}
+
+.word.pending {
+  color: #b7b0a4;
+}
+
+.word.preview {
+  color: var(--preview);
+  background: var(--preview-bg);
+}
+
+.word.matched {
+  color: var(--match);
+  background: var(--match-bg);
+}
+
+.word.missed {
+  color: var(--miss);
+  text-decoration: line-through;
+}
+
+.word.wrong {
+  color: var(--wrong);
+  background: var(--wrong-bg);
+}
+
+.word.extra {
+  color: #29456f;
+  background: #e6eef8;
+  font-size: 1.15rem;
+}
+
+.legend {
+  margin: 0.5rem 0 1.25rem;
+}
+
+.legend .word {
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.85rem;
+}
+
+.raw {
+  min-height: 1.4rem;
+  margin: 0 0 1rem;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+}
+
+.status {
+  min-height: 1.4rem;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+}

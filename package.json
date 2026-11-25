@@ -1,0 +1,10 @@
+{
+  "name": "readalong-tracker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "fetch-runtime": "node scripts/fetch-runtime.mjs",
+    "start": "node scripts/serve.mjs",
+    "test": "node --test js/tracker.test.js"
+  }
+}
