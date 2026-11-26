@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { fileURLToPath } from 'node:url'
+import { downloadVerified } from './download.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const runtime = path.join(root, 'runtime')
@@ -16,6 +17,7 @@ const originalJs = path.join(runtime, 'sherpa-onnx-wasm-main-asr.js')
 const originalData = path.join(runtime, 'sherpa-onnx-wasm-main-asr.data')
 const url =
   'https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-zipformer-en-2023-06-26.tar.bz2'
+const sha256 = '639e25b578e9e997131402199419c13a941f8e4e198e2da1ce57dbf5cf401282'
 
 const tarPath = path.join(os.tmpdir(), 'sherpa-onnx-streaming-zipformer-en-2023-06-26.tar.bz2')
 const extractDir = path.join(os.tmpdir(), 'sherpa-onnx-streaming-zipformer-en-2023-06-26')
@@ -23,10 +25,7 @@ const extractDir = path.join(os.tmpdir(), 'sherpa-onnx-streaming-zipformer-en-20
 await stat(originalJs)
 await stat(originalData)
 
-if (!(await exists(tarPath))) {
-  console.log('downloading en-2023-06-26')
-  await run('curl', ['-L', '--fail', '--retry', '3', '-o', tarPath, url])
-}
+await downloadVerified(url, tarPath, sha256)
 
 await rm(extractDir, { recursive: true, force: true })
 await mkdir(extractDir, { recursive: true })

@@ -3,12 +3,14 @@ import { cp, mkdir, readdir, rm, stat } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { downloadVerified } from './download.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const runtime = path.join(root, 'runtime')
 const marker = path.join(runtime, 'sherpa-onnx-wasm-main-asr.js')
 const url =
   'https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.12.22/sherpa-onnx-wasm-simd-v1.12.22-en-asr-zipformer.tar.bz2'
+const sha256 = 'a3daf421c9da723efdb35e8a274cc57e3b48dfbc84094ae90bf83ba4ad511b6f'
 
 try {
   await stat(marker)
@@ -21,8 +23,7 @@ try {
 const tarPath = path.join(os.tmpdir(), 'sherpa-onnx-wasm-simd-v1.12.22-en-asr-zipformer.tar.bz2')
 const extractDir = path.join(os.tmpdir(), 'sherpa-onnx-wasm-en-asr')
 
-console.log('downloading sherpa-onnx wasm package')
-await run('curl', ['-L', '--fail', '--retry', '3', '-o', tarPath, url])
+await downloadVerified(url, tarPath, sha256)
 await rm(extractDir, { recursive: true, force: true })
 await mkdir(extractDir, { recursive: true })
 await run('tar', ['-xjf', tarPath, '-C', extractDir])

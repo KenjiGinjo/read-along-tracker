@@ -5,7 +5,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ensureDevCert, lanAddresses } from './ensure-dev-cert.mjs'
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const root = fs.realpathSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'))
+const hidden = new Set(['certs', 'results', 'node_modules'])
 const port = Number(process.env.PORT || 4173)
 const httpsPort = Number(process.env.HTTPS_PORT || 8443)
 const devCert = ensureDevCert(path.join(root, 'certs'))
@@ -42,10 +43,17 @@ const server = http.createServer((request, response) => {
     handlePerf(request, response)
     return
   }
-  let pathname = decodeURIComponent(url.pathname)
+  let pathname
+  try {
+    pathname = decodeURIComponent(url.pathname)
+  } catch {
+    response.writeHead(400)
+    response.end()
+    return
+  }
   if (pathname.endsWith('/')) pathname += 'index.html'
   const file = path.normalize(path.join(root, pathname))
-  if (file !== root && !file.startsWith(`${root}${path.sep}`)) {
+  if (isDenied(file)) {
     response.writeHead(403)
     response.end()
     return
@@ -56,7 +64,20 @@ const server = http.createServer((request, response) => {
       response.end('not found')
       return
     }
-    const runtimeFile = file.startsWith(`${path.join(root, 'runtime')}${path.sep}`)
+    let real = file
+    try {
+      real = fs.realpathSync(file)
+    } catch {
+      response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' })
+      response.end('not found')
+      return
+    }
+    if (isDenied(real)) {
+      response.writeHead(403)
+      response.end()
+      return
+    }
+    const runtimeFile = real.startsWith(`${path.join(root, 'runtime')}${path.sep}`)
     const headers = {
       'Content-Type': types[path.extname(file)] || 'application/octet-stream',
       'Cache-Control': runtimeFile ? 'public, max-age=0, must-revalidate' : 'no-cache',
@@ -70,7 +91,7 @@ const server = http.createServer((request, response) => {
         return
       }
     }
-    fs.readFile(file, (readError, data) => {
+    fs.readFile(real, (readError, data) => {
       if (readError) {
         response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' })
         response.end('not found')
@@ -81,6 +102,15 @@ const server = http.createServer((request, response) => {
     })
   })
 })
+
+function isDenied(file) {
+  const relative = path.relative(root, file)
+  const parts = relative.split(path.sep).filter(Boolean)
+  return relative.startsWith('..')
+    || path.isAbsolute(relative)
+    || parts.some((part) => part.startsWith('.'))
+    || hidden.has(parts[0])
+}
 
 function handleResults(request, response) {
   if (request.method === 'GET') {

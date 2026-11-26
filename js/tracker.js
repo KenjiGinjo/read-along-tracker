@@ -1,3 +1,6 @@
+const MAX_CHARS = 20_000
+const MAX_TARGET_WORDS = 200
+const MAX_HEARD_WORDS = 2_000
 const MAX_REPEAT = 4
 const COST_MATCH = 0
 const COST_REPEAT = 1
@@ -21,7 +24,10 @@ function tokenize(text) {
 }
 
 export function trackSentence(text) {
-  const state = createTracker(text)
+  const sentence = String(text ?? '')
+  if (sentence.length > MAX_CHARS) throw new RangeError('sentence is too long')
+  const state = createTracker(sentence)
+  if (state.words.length > MAX_TARGET_WORDS) throw new RangeError('sentence is too long')
   return {
     update(transcript) {
       return present(updateTracker(state, transcript))
@@ -66,8 +72,10 @@ function createTracker(text) {
 function updateTracker(state, partialText) {
   if (state.frozen) return state.frozenView
   const partial = String(partialText ?? '')
+  if (partial.length > MAX_CHARS) throw new RangeError('transcript is too long')
   const heardText = joinText(state.accumulated, partial)
   const heard = tokenize(heardText)
+  if (heard.length > MAX_HEARD_WORDS) throw new RangeError('transcript is too long')
   const key = heard.join(' ')
   if (key && key === state.lastKey) state.stableTicks += 1
   else state.stableTicks = key ? 1 : 0

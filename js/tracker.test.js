@@ -160,6 +160,19 @@ test('句尾多读放在整句后面，并标在这一个词上', () => {
   assert.equal(view.words.some((word) => word.unclear), false)
 })
 
+test('非英文字母不参与对齐', () => {
+  const view = trackSentence(sentence).finish('Please 请 close the door.')
+  assert.deepEqual(marks(view), ['matched', 'matched', 'matched', 'matched'])
+  assert.deepEqual(view.extras, [])
+})
+
+test('句子或转写过长时拒绝', () => {
+  assert.throws(() => trackSentence(`${'word '.repeat(201)}`), RangeError)
+  const session = trackSentence(sentence)
+  assert.throws(() => session.update(`${'word '.repeat(2001)}`), RangeError)
+  assert.deepEqual(marks(session.update(sentence)), ['matched', 'matched', 'matched', 'preview'])
+})
+
 test('前半句已经跟上，整段补全后后半句接着对', () => {
   const session = trackSentence(sentence)
   session.update('Please close')

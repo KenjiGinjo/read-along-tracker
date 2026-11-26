@@ -16,7 +16,7 @@ const live = session.update('Please close the door.')
 const done = session.finish()
 ```
 
-`update(transcript)` 用整段转写重新对齐。分段识别时，传入累计后的全文。
+`update(transcript)` 用整段转写重新对齐。分段识别时，传入累计后的全文。只保留英文字母、数字和撇号。参考句超过 200 个词，或转写超过 2000 个词、2 万个字符时，抛出 `RangeError`。
 
 ## 返回值
 
@@ -55,6 +55,12 @@ npm run fetch-runtime
 npm start
 ```
 
-打开 <http://127.0.0.1:4173>。`fetch-runtime` 将 sherpa-onnx v1.12.22 英文流式模型下载到 `runtime/`，约 180 MB。加载时另需约 512 MB 内存。
+打开 <http://127.0.0.1:4173>。`fetch-runtime` 将 sherpa-onnx v1.12.22 英文流式模型下载到 `runtime/`，约 180 MB，并核对发布页的 SHA-256。加载时另需约 512 MB 内存。
 
-[MIT](LICENSE)
+## 许可
+
+本仓库的代码和文档为 [MIT](LICENSE)。
+
+演示下载的 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) v1.12.22 为 Apache-2.0。这个英文包里的模型是 [streaming zipformer en 2023-06-21](https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-2023-06-21)，模型卡为 Apache-2.0。权重不放进本仓库。包内的 ONNX Runtime 为 MIT。
+
+`scripts/fetch-model-68.mjs` 可另下载 [streaming zipformer en 2023-06-26](https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-2023-06-26)，模型卡同样为 Apache-2.0，只作本地对照。

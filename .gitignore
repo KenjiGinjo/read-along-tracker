@@ -3,3 +3,5 @@ node_modules/
 *.tar.bz2
 results/
 certs/
+.env
+.DS_Store

@@ -3,12 +3,20 @@
   "version": "0.1.0",
   "description": "将当前转写与英语参考句对齐，返回逐词跟读状态。",
   "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
   "type": "module",
   "exports": {
-    ".": "./js/tracker.js"
+    ".": {
+      "types": "./js/tracker.d.ts",
+      "import": "./js/tracker.js",
+      "default": "./js/tracker.js"
+    }
   },
   "files": [
-    "js/tracker.js"
+    "js/tracker.js",
+    "js/tracker.d.ts"
   ],
   "keywords": [
     "read-along",
@@ -18,7 +26,6 @@
   ],
   "scripts": {
     "fetch-runtime": "node scripts/fetch-runtime.mjs",
-    "fetch-model-68": "node scripts/fetch-model-68.mjs",
     "start": "node scripts/serve.mjs",
     "test": "node --test js/tracker.test.js",
     "pack:check": "npm pack --dry-run"
