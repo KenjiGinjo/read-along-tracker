@@ -50,17 +50,35 @@ const server = http.createServer((request, response) => {
     response.end()
     return
   }
-  fs.readFile(file, (error, data) => {
-    if (error) {
+  fs.stat(file, (error, info) => {
+    if (error || !info.isFile()) {
       response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' })
       response.end('not found')
       return
     }
-    response.writeHead(200, {
+    const runtimeFile = file.startsWith(`${path.join(root, 'runtime')}${path.sep}`)
+    const headers = {
       'Content-Type': types[path.extname(file)] || 'application/octet-stream',
-      'Cache-Control': 'no-cache',
+      'Cache-Control': runtimeFile ? 'public, max-age=0, must-revalidate' : 'no-cache',
+    }
+    if (runtimeFile) {
+      headers.ETag = `W/"${info.size}-${Math.round(info.mtimeMs)}"`
+      headers['Last-Modified'] = info.mtime.toUTCString()
+      if (request.headers['if-none-match'] === headers.ETag) {
+        response.writeHead(304, headers)
+        response.end()
+        return
+      }
+    }
+    fs.readFile(file, (readError, data) => {
+      if (readError) {
+        response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' })
+        response.end('not found')
+        return
+      }
+      response.writeHead(200, headers)
+      response.end(data)
     })
-    response.end(data)
   })
 })
 

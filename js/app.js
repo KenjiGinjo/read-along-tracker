@@ -20,6 +20,7 @@ const words = document.querySelector('#words')
 const unclear = document.querySelector('#unclear')
 const raw = document.querySelector('#raw')
 const status = document.querySelector('#status')
+const download = document.querySelector('#download')
 const playButton = document.querySelector('#play')
 const stopButton = document.querySelector('#stop')
 
@@ -179,18 +180,45 @@ function httpsMicHint() {
   return `麦克风需要加密页面。先打开 http://${host}:4173/dev-ca.cer 安装并信任证书，再打开 https://${host}:8443`
 }
 
-function ensureWorker() {
+async function ensureWorker() {
   if (worker) {
-    if (workerReady) worker.postMessage({ type: 'reset' })
+    if (workerReady) {
+      download.hidden = false
+      download.textContent = '模型已在这台设备上。'
+      worker.postMessage({ type: 'reset' })
+    }
     return
   }
+  await controlRuntime()
+  if (worker) return
   worker = new Worker('/js/asr-worker.js')
   worker.onmessage = (event) => onWorker(event.data)
   worker.postMessage({ type: 'init' })
 }
 
+async function controlRuntime() {
+  if (!('serviceWorker' in navigator)) return
+  try {
+    await navigator.serviceWorker.register('/sw.js')
+    await navigator.serviceWorker.ready
+    if (navigator.serviceWorker.controller) return
+    await new Promise((resolve) => {
+      const timer = window.setTimeout(resolve, 3000)
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        window.clearTimeout(timer)
+        resolve()
+      }, { once: true })
+    })
+  } catch {
+    // The page can still load the model directly.
+  }
+}
+
 async function onWorker(message) {
-  if (message.type === 'status') return
+  if (message.type === 'status') {
+    showDownload(message.status)
+    return
+  }
   if (message.type === 'log' && message.message) {
     console.warn(message.message)
     return
@@ -202,6 +230,8 @@ async function onWorker(message) {
   }
   if (message.type === 'ready') {
     workerReady = true
+    download.hidden = false
+    download.textContent = '模型已在这台设备上。'
     if (!wantCapture) return
     try {
       await beginCapture()
@@ -214,6 +244,17 @@ async function onWorker(message) {
   if (!listening) return
   if (message.type === 'partial') applyPartial(message.text)
   if (message.type === 'final') applyFinal(message.text)
+}
+
+function showDownload(text) {
+  const match = /Downloading data\.\.\.\s*\((\d+)\/(\d+)\)/.exec(String(text || ''))
+  if (!match) return
+  download.hidden = false
+  download.textContent = `模型 ${formatMb(match[1])} / ${formatMb(match[2])}`
+}
+
+function formatMb(bytes) {
+  return `${Math.round(Number(bytes) / 1024 / 1024)} MB`
 }
 
 function applyPartial(text) {
