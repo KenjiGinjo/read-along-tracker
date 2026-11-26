@@ -2,7 +2,7 @@
 
 浏览器里离线做英语跟读跟踪：边读边看有没有跟上目标文本。音频不出设备。
 
-**现状：** 第一阶段可以在 Chrome 里看跟踪。识别运行时要单独下载，不在仓库里。Safari、Firefox、Edge 还没测。本仓库代码与文档以 [MIT](LICENSE) 发布。
+**现状：** v0.1.0。Chrome、Safari 的电脑和手机，以及桌面 Firefox 已经走过这一句。桌面 Edge 与 Chrome 同一内核；iPhone 上的 Chrome、Edge 用的是 Safari。本仓库代码与文档以 [MIT](LICENSE) 发布。
 
 跟读反馈慢，多半是等云端识别。本地流式识别加上自研跟踪，可以少等、少依赖网络。发音模型不从零训练，跟踪层自己做。
 
@@ -26,7 +26,7 @@
 
 只做 WebAssembly，用 [sherpa-onnx](https://k2-fsa.github.io/sherpa/onnx/pretrained_models/online-transducer/index.html) 的英文流式 transducer。麦克风采集放 AudioWorklet，推理放 Worker。
 
-模型权重不放进本仓库。页面用的是 sherpa-onnx v1.12.22 的英文流式 WASM 包，大约 167 MB，里面已经带上运行时和模型。这个包初始化时会再要大约 512 MB 内存。iPhone Safari 刷新后可用内存可能只剩大约 300–500 MB，所以手机上还不一定跑得动。
+模型权重不放进本仓库。页面用的是 sherpa-onnx v1.12.22 的英文流式大模型，大约 180 MB。这个包初始化时会再要大约 512 MB 内存。iPhone XR 及以上的 Safari 已经跑通。用户点「听一遍并跟读」之后才下载，进度显示在页面上，下过一次就留在这台设备上。
 
 验收看两件事：处理持续快于录音；不严重卡顿、过热，或不被浏览器回收。浏览器只覆盖主流桌面和手机浏览器：Chrome、Safari、Firefox、Edge。
 
@@ -46,8 +46,8 @@ npm run fetch-runtime
 npm start
 ```
 
-打开 <http://127.0.0.1:4173>。`fetch-runtime` 会把 sherpa-onnx 的英文流式 WASM 包下到 `runtime/`，这个目录不进仓库。页面上的「播放脚本」不下载模型，用来看四种跟踪：正常跟读、漏词、读成别的词、停顿后重读。「开启麦克风」才加载运行时。
+打开 <http://127.0.0.1:4173>。`fetch-runtime` 会把 sherpa-onnx 的英文流式 WASM 包下到 `runtime/`，这个目录不进仓库。页面上点「听一遍并跟读」：先朗读这一句，再开麦。识别判定停住后，逐词结果定格。
 
-## 第一阶段
+手机要用麦克风时，打开 `https://` 那一页。局域网地址会印在 `npm start` 的输出里，证书从 `http://<主机>:4173/dev-ca.cer` 下载。
 
-用一页固定句子做最小验证。先看跟踪稳不稳、误判能不能接受、Chrome 能不能实时跑。过了再谈别的浏览器和产品接入。
+别人接入时调用 `trackSentence(目标句)`。`hear(识别文本)` 返回当前每个词的状态，`commit()` 在这一句停住时定格。演示页只是这个函数的例子。
