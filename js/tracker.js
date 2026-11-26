@@ -20,6 +20,18 @@ export function tokenize(text) {
   return splitWords(text).map((word) => word.norm)
 }
 
+export function trackSentence(text) {
+  const state = createTracker(text)
+  return {
+    hear(partial) {
+      return updateTracker(state, partial)
+    },
+    commit(options) {
+      return commitTracker(state, options)
+    },
+  }
+}
+
 export function createTracker(text) {
   return {
     words: splitWords(text),

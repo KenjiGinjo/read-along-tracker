@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { commitTracker, createTracker, updateTracker } from './tracker.js'
+import { commitTracker, createTracker, trackSentence, updateTracker } from './tracker.js'
 
 const sentence = 'Please close the door.'
 
@@ -149,6 +149,15 @@ test('对调的词不要当成重复吃掉', () => {
   assert.equal(view.words[2].status, 'matched')
   assert.equal(view.words[4].status, 'wrong')
   assert.equal(view.words[4].heard, 'dog')
+})
+
+test('调用方只传目标句，边读边拿每个词的状态', () => {
+  const session = trackSentence(sentence)
+  const live = session.hear('Please close the door.')
+  assert.equal(live.words.at(-1).status, 'preview')
+  const frozen = session.commit({ freeze: true })
+  assert.equal(frozen.words.at(-1).status, 'matched')
+  assert.deepEqual(marks(session.hear('Please')), marks(frozen))
 })
 
 test('确认前半句之后，后半句接着对', () => {

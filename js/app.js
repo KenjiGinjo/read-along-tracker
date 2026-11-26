@@ -1,65 +1,9 @@
-import { commitTracker, createTracker, updateTracker } from './tracker.js'
+import { trackSentence } from './tracker.js'
 
 const SENTENCES = [
-  {
-    id: 'normal',
-    label: '正常跟读',
-    text: 'Please close the door.',
-    script: [
-      'Please',
-      'Please close',
-      'Please close the',
-      'Please close the door.',
-      'Please close the door.',
-    ],
-  },
-  {
-    id: 'miss',
-    label: '漏词',
-    text: 'Please close the door.',
-    script: ['Please', 'Please the', 'Please the door.', 'Please the door.'],
-  },
-  {
-    id: 'wrong',
-    label: '读成别的词',
-    text: 'Please close the door.',
-    script: ['Please', 'Please open', 'Please open the', 'Please open the door.', 'Please open the door.'],
-  },
-  {
-    id: 'reread',
-    label: '停顿后重读',
-    text: 'Please close the door.',
-    script: [
-      'Please close',
-      'Please close',
-      'Please close please close the',
-      'Please close please close the door.',
-      'Please close please close the door.',
-    ],
-  },
-  {
-    id: 'garbled',
-    label: '读串了',
-    text: 'Please close the door.',
-    script: [
-      'Please',
-      'Please open',
-      'Please open their',
-      'Please open their door',
-      'Please open their door',
-    ],
-  },
-  {
-    id: 'extra',
-    label: '多读',
-    text: 'Please close the door.',
-    script: [
-      'Please close the',
-      'Please close the big',
-      'Please close the big door.',
-      'Please close the big door.',
-    ],
-  },
+  { id: 'door', label: '关门', text: 'Please close the door.' },
+  { id: 'water', label: '倒水', text: 'We need more water.' },
+  { id: 'yard', label: '院子', text: 'The small dog chased the black cat.' },
 ]
 
 const STATUS_LABEL = {
@@ -77,16 +21,21 @@ const unclear = document.querySelector('#unclear')
 const raw = document.querySelector('#raw')
 const status = document.querySelector('#status')
 const playButton = document.querySelector('#play')
-const micButton = document.querySelector('#mic')
 const stopButton = document.querySelector('#stop')
 
 let current = SENTENCES[0]
-let tracker = createTracker(current.text)
-let playTimer = 0
+let session = trackSentence(current.text)
+let run = 0
 let stableTimer = 0
 let worker = null
+let workerReady = false
 let audioCtx = null
 let media = null
+let sourceNode = null
+let workletNode = null
+let wantCapture = false
+let openingCapture = false
+let listening = false
 let finals = ''
 
 for (const sentence of SENTENCES) {
@@ -98,50 +47,130 @@ for (const sentence of SENTENCES) {
   picker.append(button)
 }
 
-playButton.addEventListener('click', playScript)
-micButton.addEventListener('click', startMic)
-stopButton.addEventListener('click', () => {
-  render(commitTracker(tracker, { freeze: true }))
-  stopMic()
-})
+playButton.addEventListener('click', listenAlong)
+stopButton.addEventListener('click', () => finish('已停止。'))
 
 select(current.id)
 
 function select(id) {
-  stopPlayback()
+  cancelRun()
   current = SENTENCES.find((sentence) => sentence.id === id)
-  tracker = createTracker(current.text)
+  session = trackSentence(current.text)
   finals = ''
   raw.textContent = ''
   status.textContent = ''
   for (const button of picker.querySelectorAll('button')) {
     button.setAttribute('aria-pressed', String(button.dataset.id === id))
   }
-  render(updateTracker(tracker, ''))
+  render(session.hear(''))
+  if (workerReady) worker.postMessage({ type: 'reset' })
 }
 
-function playScript() {
-  stopPlayback()
-  tracker = createTracker(current.text)
-  finals = ''
-  let index = 0
-  const step = () => {
-    const text = current.script[index]
-    raw.textContent = text
-    render(updateTracker(tracker, text))
-    index += 1
-    if (index < current.script.length) playTimer = window.setTimeout(step, 450)
-    else status.textContent = '脚本放完了。'
+async function listenAlong() {
+  const hint = httpsMicHint()
+  if (hint) {
+    status.textContent = hint
+    return
   }
-  status.textContent = '正在按脚本模拟识别结果。'
-  step()
+  const token = beginRun()
+  session = trackSentence(current.text)
+  finals = ''
+  raw.textContent = ''
+  render(session.hear(''))
+  playButton.disabled = true
+  stopButton.disabled = false
+  try {
+    media = await navigator.mediaDevices.getUserMedia({
+      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+    })
+  } catch (error) {
+    if (token !== run) return
+    status.textContent = error && error.message ? error.message : '麦克风打不开。'
+    finish('麦克风打不开。', { keepStatus: true })
+    return
+  }
+  if (token !== run) {
+    releaseAudio()
+    return
+  }
+  audioCtx = new AudioContext()
+  await audioCtx.resume()
+  ensureWorker()
+  status.textContent = '正在朗读示范。'
+  try {
+    await speak(current.text, token)
+  } catch (error) {
+    if (token !== run) return
+    status.textContent = error && error.message ? error.message : '朗读没有完成。'
+    finish(status.textContent, { keepStatus: true })
+    return
+  }
+  if (token !== run) return
+  wantCapture = true
+  if (workerReady) {
+    try {
+      await beginCapture()
+    } catch (error) {
+      status.textContent = error && error.message ? error.message : '麦克风打不开。'
+      finish(status.textContent, { keepStatus: true })
+    }
+    return
+  }
+  status.textContent = '正在加载较大的英文模型，大约 180 MB，第一次会比较久。'
 }
 
-function stopPlayback() {
-  window.clearTimeout(playTimer)
+function beginRun() {
+  run += 1
+  window.speechSynthesis?.cancel()
   window.clearTimeout(stableTimer)
-  playTimer = 0
-  stableTimer = 0
+  releaseAudio()
+  listening = false
+  wantCapture = false
+  if (workerReady) worker.postMessage({ type: 'reset' })
+  return run
+}
+
+function cancelRun() {
+  run += 1
+  window.speechSynthesis?.cancel()
+  window.clearTimeout(stableTimer)
+  releaseAudio()
+  listening = false
+  wantCapture = false
+  playButton.disabled = false
+  stopButton.disabled = true
+}
+
+function speak(text, token) {
+  return new Promise((resolve, reject) => {
+    if (!window.speechSynthesis) {
+      reject(new Error('这台浏览器没有朗读。'))
+      return
+    }
+    const utter = new SpeechSynthesisUtterance(text)
+    utter.lang = 'en-US'
+    let settled = false
+    const finish = () => {
+      if (settled) return
+      settled = true
+      window.clearTimeout(timer)
+      resolve()
+    }
+    const fail = (error) => {
+      if (settled || token !== run) return
+      settled = true
+      window.clearTimeout(timer)
+      reject(error)
+    }
+    const words = text.split(/\s+/).filter(Boolean).length
+    const timer = window.setTimeout(finish, Math.max(4000, words * 700))
+    utter.onend = finish
+    utter.onerror = (event) => {
+      if (token !== run || event.error === 'canceled' || event.error === 'interrupted') finish()
+      else fail(new Error('朗读没有完成。'))
+    }
+    window.speechSynthesis.speak(utter)
+  })
 }
 
 function httpsMicHint() {
@@ -150,71 +179,39 @@ function httpsMicHint() {
   return `麦克风需要加密页面。先打开 http://${host}:4173/dev-ca.cer 安装并信任证书，再打开 https://${host}:8443`
 }
 
-async function openMic() {
-  const hint = httpsMicHint()
-  if (hint) throw new Error(hint)
-  if (media) {
-    for (const track of media.getTracks()) track.stop()
-    media = null
-  }
-  if (audioCtx) {
-    await audioCtx.close()
-    audioCtx = null
-  }
-  media = await navigator.mediaDevices.getUserMedia({
-    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
-  })
-  audioCtx = new AudioContext()
-  await audioCtx.resume()
-}
-
-async function startMic() {
-  stopPlayback()
-  tracker = createTracker(current.text)
-  finals = ''
-  raw.textContent = ''
-  render(updateTracker(tracker, ''))
-  stopButton.disabled = false
-  micButton.disabled = true
-  playButton.disabled = true
-  try {
-    await openMic()
-  } catch (error) {
-    status.textContent = error && error.message ? error.message : '麦克风打不开。'
-    await stopMic({ keepStatus: true })
+function ensureWorker() {
+  if (worker) {
+    if (workerReady) worker.postMessage({ type: 'reset' })
     return
   }
-  status.textContent = '正在加载较大的英文模型，大约 180 MB，第一次会比较久。'
-
   worker = new Worker('/js/asr-worker.js')
   worker.onmessage = (event) => onWorker(event.data)
   worker.postMessage({ type: 'init' })
 }
 
 async function onWorker(message) {
-  if (message.type === 'status' && message.status) {
-    status.textContent = message.status
-    return
-  }
+  if (message.type === 'status') return
   if (message.type === 'log' && message.message) {
     console.warn(message.message)
     return
   }
   if (message.type === 'error') {
     status.textContent = message.message
-    await stopMic({ keepStatus: true })
+    finish(message.message, { keepStatus: true, dropWorker: true })
     return
   }
   if (message.type === 'ready') {
-    if (!media) return
+    workerReady = true
+    if (!wantCapture) return
     try {
       await beginCapture()
     } catch (error) {
       status.textContent = error && error.message ? error.message : '麦克风打不开。'
-      await stopMic({ keepStatus: true })
+      finish(status.textContent, { keepStatus: true })
     }
     return
   }
+  if (!listening) return
   if (message.type === 'partial') applyPartial(message.text)
   if (message.type === 'final') applyFinal(message.text)
 }
@@ -223,9 +220,9 @@ function applyPartial(text) {
   window.clearTimeout(stableTimer)
   const live = String(text || '').trim()
   raw.textContent = [finals, live].filter(Boolean).join(' ')
-  render(updateTracker(tracker, live))
+  render(session.hear(live))
   stableTimer = window.setTimeout(() => {
-    render(updateTracker(tracker, live))
+    render(session.hear(live))
   }, 500)
 }
 
@@ -233,46 +230,60 @@ function applyFinal(text) {
   window.clearTimeout(stableTimer)
   const live = String(text || '').trim()
   if (live) {
-    updateTracker(tracker, live)
+    session.hear(live)
     finals = [finals, live].filter(Boolean).join(' ')
   }
   raw.textContent = finals
-  render(commitTracker(tracker))
+  render(session.commit({ freeze: true }))
+  finish('这一句定格了。')
 }
 
 async function beginCapture() {
-  if (!media || !audioCtx) return
+  if (!wantCapture || !media || !audioCtx || workletNode || openingCapture) return
+  openingCapture = true
   await audioCtx.resume()
   await audioCtx.audioWorklet.addModule('/js/audio-processor.js')
-  const source = audioCtx.createMediaStreamSource(media)
-  const node = new AudioWorkletNode(audioCtx, 'pcm-capture')
-  node.port.onmessage = (event) => {
+  openingCapture = false
+  if (!wantCapture || !media || workletNode) return
+  sourceNode = audioCtx.createMediaStreamSource(media)
+  workletNode = new AudioWorkletNode(audioCtx, 'pcm-capture')
+  workletNode.port.onmessage = (event) => {
     const samples = event.data
-    worker.postMessage({ type: 'audio', samples }, [samples.buffer])
+    if (worker && listening) worker.postMessage({ type: 'audio', samples }, [samples.buffer])
   }
-  source.connect(node)
-  status.textContent = '正在听。请读上面这句。'
+  sourceNode.connect(workletNode)
+  listening = true
+  status.textContent = '正在听。请跟着读上面这句。'
 }
 
-async function stopMic({ keepStatus = false } = {}) {
-  stopPlayback()
-  if (worker) {
-    worker.postMessage({ type: 'stop' })
-    worker.terminate()
-    worker = null
+function releaseAudio() {
+  if (workletNode) {
+    workletNode.port.onmessage = null
+    workletNode.disconnect()
+    workletNode = null
+  }
+  if (sourceNode) {
+    sourceNode.disconnect()
+    sourceNode = null
   }
   if (media) {
     for (const track of media.getTracks()) track.stop()
     media = null
   }
   if (audioCtx) {
-    await audioCtx.close()
+    audioCtx.close()
     audioCtx = null
   }
-  micButton.disabled = false
-  playButton.disabled = false
-  stopButton.disabled = true
-  if (!keepStatus) status.textContent = '已停止。'
+}
+
+function finish(text, { keepStatus = false, dropWorker = false } = {}) {
+  cancelRun()
+  if (dropWorker && worker) {
+    worker.terminate()
+    worker = null
+    workerReady = false
+  }
+  if (!keepStatus) status.textContent = text
 }
 
 function render(view) {
