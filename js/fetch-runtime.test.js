@@ -3,7 +3,7 @@ import path from 'node:path'
 import test from 'node:test'
 import { chooseDirectory, pageUrl, resolveRuntimeDir } from '../scripts/fetch-runtime.mjs'
 
-test('public/runtime 对应 /runtime/', () => {
+test('public/runtime maps to /runtime/', () => {
   const root = path.resolve('/proj')
   const dest = resolveRuntimeDir(root, 'public/runtime')
   assert.equal(dest, path.join(root, 'public', 'runtime'))
@@ -11,12 +11,12 @@ test('public/runtime 对应 /runtime/', () => {
   assert.equal(pageUrl(root, resolveRuntimeDir(root, 'public/models/sherpa')), '/models/sherpa/')
 })
 
-test('其他目录不猜测页面地址', () => {
+test('other directories do not guess a page URL', () => {
   const root = path.resolve('/proj')
   assert.equal(pageUrl(root, resolveRuntimeDir(root, 'runtime')), null)
 })
 
-test('不能写到项目外面、项目根、整个 public，也不接受绝对路径', () => {
+test('paths outside the project, the project root, all of public, and absolute paths are rejected', () => {
   const root = path.resolve('/proj')
   assert.throws(() => resolveRuntimeDir(root, '..'), /inside the project/)
   assert.throws(() => resolveRuntimeDir(root, '.'), /subdirectory/)
@@ -24,7 +24,7 @@ test('不能写到项目外面、项目根、整个 public，也不接受绝对�
   assert.throws(() => resolveRuntimeDir(root, path.resolve(root, 'public/runtime')), /relative to the project/)
 })
 
-test('参数和环境变量优先，没有终端就不问', async () => {
+test('an argument or environment variable wins, and there is no prompt without a terminal', async () => {
   const ask = async () => 'from-prompt'
   assert.equal(
     await chooseDirectory({ argv: ['node', 'script', 'public/runtime'], env: {}, tty: false, ask }),

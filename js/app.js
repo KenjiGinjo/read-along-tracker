@@ -1,18 +1,18 @@
 import { trackSentence } from './tracker.js'
 
 const SENTENCES = [
-  { id: 'door', label: '关门', text: 'Please close the door.' },
-  { id: 'water', label: '倒水', text: 'We need more water.' },
-  { id: 'yard', label: '院子', text: 'The small dog chased the black cat.' },
+  { id: 'door', label: 'Close the door', text: 'Please close the door.' },
+  { id: 'water', label: 'More water', text: 'We need more water.' },
+  { id: 'yard', label: 'The yard', text: 'The small dog chased the black cat.' },
 ]
 
 const STATUS_LABEL = {
-  pending: '未读',
-  preview: '预览',
-  matched: '跟上',
-  missed: '漏了',
-  wrong: '读错',
-  extra: '多读',
+  pending: 'Not yet',
+  preview: 'Preview',
+  matched: 'Matched',
+  missed: 'Missed',
+  wrong: 'Wrong',
+  extra: 'Extra',
 }
 
 const picker = document.querySelector('#picker')
@@ -49,7 +49,7 @@ for (const sentence of SENTENCES) {
 }
 
 playButton.addEventListener('click', listenAlong)
-stopButton.addEventListener('click', () => finish('已停止。'))
+stopButton.addEventListener('click', () => finish('Stopped.'))
 
 select(current.id)
 
@@ -86,8 +86,8 @@ async function listenAlong() {
     })
   } catch (error) {
     if (token !== run) return
-    status.textContent = error && error.message ? error.message : '麦克风打不开。'
-    finish('麦克风打不开。', { keepStatus: true })
+    status.textContent = error && error.message ? error.message : 'The microphone could not be opened.'
+    finish('The microphone could not be opened.', { keepStatus: true })
     return
   }
   if (token !== run) {
@@ -97,12 +97,12 @@ async function listenAlong() {
   audioCtx = new AudioContext()
   await audioCtx.resume()
   ensureWorker()
-  status.textContent = '正在朗读示范。'
+  status.textContent = 'Playing the example.'
   try {
     await speak(current.text, token)
   } catch (error) {
     if (token !== run) return
-    status.textContent = error && error.message ? error.message : '朗读没有完成。'
+    status.textContent = error && error.message ? error.message : 'The example did not finish.'
     finish(status.textContent, { keepStatus: true })
     return
   }
@@ -112,12 +112,12 @@ async function listenAlong() {
     try {
       await beginCapture()
     } catch (error) {
-      status.textContent = error && error.message ? error.message : '麦克风打不开。'
+      status.textContent = error && error.message ? error.message : 'The microphone could not be opened.'
       finish(status.textContent, { keepStatus: true })
     }
     return
   }
-  status.textContent = '正在加载较大的英文模型，大约 180 MB，第一次会比较久。'
+  status.textContent = 'Loading the English model, about 180 MB. The first time takes a while.'
 }
 
 function beginRun() {
@@ -145,7 +145,7 @@ function cancelRun() {
 function speak(text, token) {
   return new Promise((resolve, reject) => {
     if (!window.speechSynthesis) {
-      reject(new Error('这台浏览器没有朗读。'))
+      reject(new Error('This browser cannot speak the example.'))
       return
     }
     const utter = new SpeechSynthesisUtterance(text)
@@ -168,7 +168,7 @@ function speak(text, token) {
     utter.onend = finish
     utter.onerror = (event) => {
       if (token !== run || event.error === 'canceled' || event.error === 'interrupted') finish()
-      else fail(new Error('朗读没有完成。'))
+      else fail(new Error('The example did not finish.'))
     }
     window.speechSynthesis.speak(utter)
   })
@@ -177,14 +177,14 @@ function speak(text, token) {
 function httpsMicHint() {
   if (window.isSecureContext && navigator.mediaDevices?.getUserMedia) return ''
   const host = location.hostname
-  return `麦克风需要加密页面。先打开 http://${host}:4173/dev-ca.cer 安装并信任证书，再打开 https://${host}:8443`
+  return `The microphone needs HTTPS. Open http://${host}:4173/dev-ca.cer, install and trust the certificate, then open https://${host}:8443`
 }
 
 async function ensureWorker() {
   if (worker) {
     if (workerReady) {
       download.hidden = false
-      download.textContent = '模型已在这台设备上。'
+      download.textContent = 'The model is already on this device.'
       worker.postMessage({ type: 'reset' })
     }
     return
@@ -231,12 +231,12 @@ async function onWorker(message) {
   if (message.type === 'ready') {
     workerReady = true
     download.hidden = false
-    download.textContent = '模型已在这台设备上。'
+    download.textContent = 'The model is already on this device.'
     if (!wantCapture) return
     try {
       await beginCapture()
     } catch (error) {
-      status.textContent = error && error.message ? error.message : '麦克风打不开。'
+      status.textContent = error && error.message ? error.message : 'The microphone could not be opened.'
       finish(status.textContent, { keepStatus: true })
     }
     return
@@ -250,7 +250,7 @@ function showDownload(text) {
   const match = /Downloading data\.\.\.\s*\((\d+)\/(\d+)\)/.exec(String(text || ''))
   if (!match) return
   download.hidden = false
-  download.textContent = `模型 ${formatMb(match[1])} / ${formatMb(match[2])}`
+  download.textContent = `Model ${formatMb(match[1])} / ${formatMb(match[2])}`
 }
 
 function formatMb(bytes) {
@@ -274,7 +274,7 @@ function applyFinal(text) {
   if (live) finals = [finals, live].filter(Boolean).join(' ')
   raw.textContent = finals
   render(session.finish(finals))
-  finish('这一句定格了。')
+  finish('This sentence is frozen.')
 }
 
 async function beginCapture() {
@@ -292,7 +292,7 @@ async function beginCapture() {
   }
   sourceNode.connect(workletNode)
   listening = true
-  status.textContent = '正在听。请跟着读上面这句。'
+  status.textContent = 'Listening. Read the sentence above.'
 }
 
 function releaseAudio() {
@@ -349,7 +349,7 @@ function wordSpan(text, status, heard) {
   const label = STATUS_LABEL[status]
   const note = document.createElement('small')
   note.textContent = heard && (status === 'wrong' || status === 'preview')
-    ? `${label} · 听成 ${heard}`
+    ? `${label} · heard ${heard}`
     : label
   span.append(note)
   return span

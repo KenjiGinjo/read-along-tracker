@@ -1,31 +1,31 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>朗读测试</title>
+  <title>Reading test</title>
   <link rel="stylesheet" href="/css/app.css">
 </head>
 <body>
   <main>
     <header>
-      <h1>朗读测试</h1>
-      <p class="lede">第二轮，句子稍长。照着「请读」读，不要改词。读完停一下，再点保存。</p>
+      <h1>Reading test</h1>
+      <p class="lede">Round two uses longer sentences. Read the line under "Read this" without changing the words. Pause when you finish, then save.</p>
     </header>
     <p id="progress" class="status"></p>
-    <p class="kicker">目标句</p>
+    <p class="kicker">Target</p>
     <p id="target" class="target"></p>
-    <p class="kicker">请读</p>
+    <p class="kicker">Read this</p>
     <p id="speak" class="speak"></p>
-    <p id="unclear" class="banner" hidden>没听清</p>
+    <p id="unclear" class="banner" hidden>Unclear</p>
     <div id="words" class="words"></div>
     <p id="raw" class="raw"></p>
     <div class="actions">
-      <button id="start" type="button">开始读</button>
-      <button id="save" type="button" disabled>读完并保存</button>
+      <button id="start" type="button">Start reading</button>
+      <button id="save" type="button" disabled>Finish and save</button>
     </div>
     <p id="status" class="status"></p>
-    <p class="status"><a href="/">返回演示</a></p>
+    <p class="status"><a href="/">Back to the demo</a></p>
   </main>
   <script type="module" src="/js/test-app.js"></script>
 </body>

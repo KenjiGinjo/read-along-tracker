@@ -14,7 +14,7 @@ function follow(text, heard) {
   return session.update(heard)
 }
 
-test('正常跟读：先预览，同一句再说一遍就确认', () => {
+test('a matching read is previewed, then confirmed when the same sentence is seen again', () => {
   const session = trackSentence(sentence)
   const first = session.update('Please close the door.')
   assert.deepEqual(marks(first), ['matched', 'matched', 'matched', 'preview'])
@@ -25,7 +25,7 @@ test('正常跟读：先预览，同一句再说一遍就确认', () => {
   assert.deepEqual(marks(second), ['matched', 'matched', 'matched', 'matched'])
 })
 
-test('漏词：后面的词对上了，才把跳过的词标成漏了', () => {
+test('a skipped word is missed only after a later word matches', () => {
   const session = trackSentence(sentence)
   const early = session.update('Please the')
   assert.deepEqual(marks(early), ['matched', 'pending', 'preview', 'pending'])
@@ -34,7 +34,7 @@ test('漏词：后面的词对上了，才把跳过的词标成漏了', () => {
   assert.deepEqual(marks(view), ['matched', 'missed', 'matched', 'preview'])
 })
 
-test('读成别的词：后一个词能对上，才判定读错', () => {
+test('a substituted word is wrong only after the next word matches', () => {
   const session = trackSentence(sentence)
   const early = session.update('Please open')
   assert.equal(early.words[1].status, 'preview')
@@ -49,7 +49,7 @@ test('读成别的词：后一个词能对上，才判定读错', () => {
   assert.equal(view.words[2].status, 'matched')
 })
 
-test('停顿后重读：重复已经读过的词，不另判错', () => {
+test('repeating a word after a pause is not a new error', () => {
   const session = trackSentence(sentence)
   session.update('Please close')
   const paused = session.update('Please close')
@@ -60,7 +60,7 @@ test('停顿后重读：重复已经读过的词，不另判错', () => {
   assert.equal(reread.words.some((word) => word.status === 'wrong'), false)
 })
 
-test('没听清：对不上后面的词时不判错', () => {
+test('an unclear stretch is not marked wrong when later words do not match', () => {
   const view = follow(sentence, 'Please banana')
   assert.equal(view.words[1].unclear, true)
   assert.equal(view.words[0].status, 'matched')
@@ -69,7 +69,7 @@ test('没听清：对不上后面的词时不判错', () => {
   assert.equal(view.words.some((word) => word.status === 'wrong'), false)
 })
 
-test('读串了还能对上句尾：回头标读错，不整句停住', () => {
+test('getting back on track marks the earlier mismatch wrong', () => {
   const session = trackSentence(sentence)
   const live = session.update('Please open their door')
   assert.equal(live.words[0].status, 'matched')
@@ -85,28 +85,28 @@ test('读串了还能对上句尾：回头标读错，不整句停住', () => {
   assert.equal(settled.words[3].status, 'matched')
 })
 
-test('多读的词单独放，不插进目标词里', () => {
+test('extra words stay outside the target list', () => {
   const view = follow(sentence, 'Please close the big door.')
   assert.deepEqual(marks(view), ['matched', 'matched', 'matched', 'matched'])
   assert.deepEqual(view.extras, [{ text: 'big', at: 3 }])
   assert.equal(view.words.some((word) => word.unclear), false)
 })
 
-test('后一次传入整段文本，不会叠加上一次', () => {
+test('each update replaces the previous transcript', () => {
   const session = trackSentence(sentence)
   session.update('Please close')
   const view = session.update('Please close the door.')
   assert.deepEqual(marks(view), ['matched', 'matched', 'matched', 'preview'])
 })
 
-test('没把前一段拼进来，就只对这一段', () => {
+test('a transcript that omits the earlier part is aligned on its own', () => {
   const session = trackSentence(sentence)
   session.update('Please close')
   const view = session.update('the door.')
   assert.deepEqual(marks(view), ['missed', 'missed', 'matched', 'preview'])
 })
 
-test('这一句停住之后不再改', () => {
+test('a finished sentence does not change', () => {
   const session = trackSentence(sentence)
   session.update('Please close the door.')
   const frozen = session.finish()
@@ -114,14 +114,14 @@ test('这一句停住之后不再改', () => {
   assert.deepEqual(marks(session.update('Please')), marks(frozen))
 })
 
-test('隔开两个词，后面的词仍能对上', () => {
+test('a later word can still match across a gap of two words', () => {
   const settled = trackSentence('I have three red books.').finish('I have books.')
   assert.equal(settled.words[2].status, 'missed')
   assert.equal(settled.words[3].status, 'missed')
   assert.equal(settled.words[4].status, 'matched')
 })
 
-test('分成两段时，调用方把整段拼好再传入', () => {
+test('split audio is aligned when the caller passes the full transcript', () => {
   const session = trackSentence(sentence)
   session.update('Please open')
   session.update('Please open their door')
@@ -133,7 +133,7 @@ test('分成两段时，调用方把整段拼好再传入', () => {
   assert.equal(view.words[3].status, 'matched')
 })
 
-test('句尾换词，停住后标成读错', () => {
+test('changing the last word is marked wrong after finish', () => {
   const sheep = trackSentence('I see a ship.').finish('I see a sheep.')
   assert.equal(sheep.words[3].status, 'wrong')
   assert.equal(sheep.words[3].heard, 'sheep')
@@ -144,7 +144,7 @@ test('句尾换词，停住后标成读错', () => {
   assert.equal(coffee.words[3].heard, 'coffee')
 })
 
-test('对调的词不要当成重复吃掉', () => {
+test('swapped words are not consumed as a repeat', () => {
   const view = trackSentence('The dog chased the cat.').finish('The cat chased the dog.')
   assert.equal(view.words[1].status, 'wrong')
   assert.equal(view.words[1].heard, 'cat')
@@ -153,34 +153,34 @@ test('对调的词不要当成重复吃掉', () => {
   assert.equal(view.words[4].heard, 'dog')
 })
 
-test('句尾多读放在整句后面，并标在这一个词上', () => {
+test('an extra word after the sentence is marked on that word', () => {
   const view = follow(sentence, 'Please close the door blah')
   assert.deepEqual(marks(view), ['matched', 'matched', 'matched', 'matched'])
   assert.deepEqual(view.extras, [{ text: 'blah', at: 4, unclear: true }])
   assert.equal(view.words.some((word) => word.unclear), false)
 })
 
-test('非英文字母不参与对齐', () => {
+test('letters outside English are ignored', () => {
   const view = trackSentence(sentence).finish('Please 请 close the door.')
   assert.deepEqual(marks(view), ['matched', 'matched', 'matched', 'matched'])
   assert.deepEqual(view.extras, [])
 })
 
-test('句子或转写过长时拒绝', () => {
+test('a sentence or transcript that is too long is rejected', () => {
   assert.throws(() => trackSentence(`${'word '.repeat(201)}`), RangeError)
   const session = trackSentence(sentence)
   assert.throws(() => session.update(`${'word '.repeat(2001)}`), RangeError)
   assert.deepEqual(marks(session.update(sentence)), ['matched', 'matched', 'matched', 'preview'])
 })
 
-test('没有麦克风时不能听', async () => {
+test('listen rejects a missing microphone', async () => {
   await assert.rejects(
     () => trackSentence(sentence).listen(),
     /browser microphone/,
   )
 })
 
-test('前半句已经跟上，整段补全后后半句接着对', () => {
+test('the second half continues after the first half has matched', () => {
   const session = trackSentence(sentence)
   session.update('Please close')
   const view = session.update('Please close the door.')

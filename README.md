@@ -1,20 +1,20 @@
 # read-along-tracker
 
-将当前转写与英语参考句对齐，返回与参考句一一对应的逐词状态。
+Align the current transcript to an English reference sentence and return a status for each word.
 
-## 安装
+## Install
 
 ```bash
 npm install read-along-tracker
 ```
 
-安装时如果在终端里，会问模型存到哪。填相对当前项目的路径，例如 `public/runtime`，不要写本机绝对路径。约 180 MB，核对 SHA-256。该目录里已经有就跳过。`public/runtime` 在页面里这样用：
+In a terminal, install asks where to save the speech model. Enter a path relative to the current project, such as `public/runtime`. Do not enter an absolute path. The download is about 180 MB and is checked with SHA-256. An existing copy in that directory is left in place. Use `public/runtime` from the page like this:
 
 ```js
 listen({ url: '/runtime/' })
 ```
 
-没有终端时不提问。模型的相对路径写在 `READ_ALONG_MODEL_RELATIVE_PATH=public/runtime`，或之后运行 `npx read-along-fetch public/runtime`。
+If install is not running in a terminal, it does not ask. Set the model's relative path with `READ_ALONG_MODEL_RELATIVE_PATH=public/runtime`, or run `npx read-along-fetch public/runtime` later.
 
 ```js
 import { trackSentence } from 'read-along-tracker'
@@ -24,9 +24,9 @@ const live = session.update('Please close the door.')
 const done = session.finish()
 ```
 
-`update(transcript)` 用整段转写重新对齐。分段识别时，传入累计后的全文。只保留英文字母、数字和撇号。参考句超过 200 个词，或转写超过 2000 个词、2 万个字符时，抛出 `RangeError`。
+`update(transcript)` realigns the whole transcript. When recognition arrives in parts, pass the accumulated text. Only English letters, digits, and apostrophes are kept. A reference longer than 200 words, or a transcript longer than 2,000 words or 20,000 characters, throws `RangeError`.
 
-浏览器里可以直接听，模型用安装时保存的那一份。`url` 是页面能访问到的地址。需要 HTTPS。`onProgress` 报告模型载入进度。
+The browser can listen directly, using the model saved at install time. `url` is the address where the page serves that folder. HTTPS is required. `onProgress` reports model loading.
 
 ```js
 const session = trackSentence('Please close the door.')
@@ -37,11 +37,11 @@ const stop = await session.listen({
 })
 ```
 
-`onUpdate` 在转写变化时调用，值和 `update` 的返回值相同。这一句结束，或调用 `stop()`，结果就定格。
+`onUpdate` runs when the transcript changes and receives the same value as `update`. The result freezes when the sentence ends or when `stop()` is called.
 
-## 返回值
+## Result
 
-实测：`This is a small house.`，转写 `THIS IS A VERY SMALL HOUSE`，`finish` 后：
+From a real recording of `This is a small house.` heard as `THIS IS A VERY SMALL HOUSE`, `finish` returns:
 
 ```js
 {
@@ -56,19 +56,19 @@ const stop = await session.listen({
 }
 ```
 
-同一批录音里，`Please close the door.` 听成 `PLEASE BANANA` 时没有多读：`close` 为 `{ status: 'preview', heard: 'banana', unclear: true }`，`the` 和 `door.` 仍是 `pending`，`extras` 为 `[]`。
+In the same set of recordings, `Please close the door.` heard as `PLEASE BANANA` has no extra word. `close` is `{ status: 'preview', heard: 'banana', unclear: true }`, `the` and `door.` stay `pending`, and `extras` is `[]`.
 
-`words` 与参考句等长。`status` 为 `pending`、`preview`、`matched`、`missed`、`wrong`。`heard` 只在替换时出现。
+`words` has one entry for each reference word. `status` is `pending`, `preview`, `matched`, `missed`, or `wrong`. `heard` appears only for a substitution.
 
-`extras` 为多读的词。`at` 是间隙：小于 `words.length` 时位于该词之前，等于 `words.length` 时位于整句之后。上面的 `very` 在 `small` 之前。句尾多读时 `at` 等于 `words.length`，例如 `Please close the door blah` 稳定后为 `[{ text: 'blah', at: 4, unclear: true }]`。
+`extras` are words that were read but are not in the reference. `at` is the gap: below `words.length` it sits before that word, and equal to `words.length` it sits after the sentence. `very` above sits before `small`. An extra word at the end has `at === words.length`. After `Please close the door blah` settles, that is `[{ text: 'blah', at: 4, unclear: true }]`.
 
-`unclear` 只出现在没对上的那个词或多读上。
+`unclear` appears only on the unmatched word or on an extra word.
 
-`preview` 表示该词尚未稳定。`missed` 与 `wrong` 在后续词匹配成功，或调用 `finish` 后确定。重复、停顿和重读不记为 `wrong`。
+`preview` means the word is not stable yet. `missed` and `wrong` become final when a later word matches, or when `finish` is called. Repeats, pauses, and rereading are not `wrong`.
 
-`finish` 固定当前结果。此后 `update` 不再改变它。
+`finish` freezes the current result. Later calls to `update` do not change it.
 
-## 开发
+## Develop
 
 ```bash
 npm test
@@ -76,12 +76,12 @@ npm run fetch-runtime -- runtime
 npm start
 ```
 
-打开 <http://127.0.0.1:4173>。上面的命令把 sherpa-onnx v1.12.22 英文流式模型下载到 `runtime/`，约 180 MB，并核对发布页的 SHA-256。本仓库的页面用 `listen({ url: '/runtime/' })`。加载时另需约 512 MB 内存。
+Open <http://127.0.0.1:4173>. The command above downloads the sherpa-onnx v1.12.22 English streaming model into `runtime/`, about 180 MB, and checks the SHA-256 published with that release. This repository's page uses `listen({ url: '/runtime/' })`. Loading needs about 512 MB of memory.
 
-## 许可
+## License
 
-本仓库的代码和文档为 [MIT](LICENSE)。
+The code and documentation in this repository are [MIT](LICENSE).
 
-演示下载的 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) v1.12.22 为 Apache-2.0。这个英文包里的模型是 [streaming zipformer en 2023-06-21](https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-2023-06-21)，模型卡为 Apache-2.0。权重不放进本仓库。包内的 ONNX Runtime 为 MIT。
+The demo downloads [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) v1.12.22, which is Apache-2.0. The English model in that package is [streaming zipformer en 2023-06-21](https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-2023-06-21). Its model card is Apache-2.0. The weights are not stored in this repository. ONNX Runtime inside the package is MIT.
 
-`scripts/fetch-model-68.mjs` 可另下载 [streaming zipformer en 2023-06-26](https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-2023-06-26)，模型卡同样为 Apache-2.0，只作本地对照。
+`scripts/fetch-model-68.mjs` can download [streaming zipformer en 2023-06-26](https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-2023-06-26) for a local comparison. Its model card is also Apache-2.0.

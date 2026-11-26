@@ -33,7 +33,7 @@ function startRecognizer() {
   try {
     ensureHeap(self.Module)
     recognizer = createOnlineRecognizer(self.Module)
-    if (!recognizer.handle) throw new Error('识别器没有创建出来。')
+    if (!recognizer.handle) throw new Error('The recognizer was not created.')
     stream = recognizer.createStream()
     post('ready')
     post('perf', {
@@ -82,14 +82,14 @@ self.onmessage = (event) => {
       post('log', { message: error && error.stack ? error.stack : String(error) })
       post('error', {
         message: fileUrls
-          ? '识别运行时没有加载出来。'
-          : '大模型还没准备好。runtime/sherpa-onnx-wasm-main-asr.js 和 .data 需要都在。',
+          ? 'The recognition runtime did not load.'
+          : 'The model is not ready. runtime/sherpa-onnx-wasm-main-asr.js and .data both need to be present.',
       })
       return
     }
     apiReady = typeof createOnlineRecognizer === 'function'
     if (!apiReady) {
-      post('error', { message: '识别脚本里没有 createOnlineRecognizer。' })
+      post('error', { message: 'The recognition script has no createOnlineRecognizer.' })
       return
     }
     startRecognizer()

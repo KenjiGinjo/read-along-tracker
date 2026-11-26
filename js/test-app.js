@@ -2,12 +2,12 @@ import { CASES } from './cases.js'
 import { trackSentence } from './tracker.js'
 
 const STATUS_LABEL = {
-  pending: '未读',
-  preview: '预览',
-  matched: '跟上',
-  missed: '漏了',
-  wrong: '读错',
-  extra: '多读',
+  pending: 'Not yet',
+  preview: 'Preview',
+  matched: 'Matched',
+  missed: 'Missed',
+  wrong: 'Wrong',
+  extra: 'Extra',
 }
 
 const progress = document.querySelector('#progress')
@@ -74,7 +74,7 @@ async function loadDone() {
   if (perfMode) {
     cursor = 0
     const lede = document.querySelector('.lede')
-    if (lede) lede.textContent = '性能测试。照着「请读」读，读完停一下再保存。耗时和内存写到 results/perf.jsonl。'
+    if (lede) lede.textContent = 'Performance test. Read the line under "Read this", pause when you finish, then save. Timing and memory are written to results/perf.jsonl.'
     return
   }
   const response = await fetch('/api/results')
@@ -89,13 +89,13 @@ function showCase() {
   if (cursor >= CASES.length) {
     progress.textContent = `${CASES.length} / ${CASES.length}`
     target.textContent = ''
-    speak.textContent = '全部读完了。'
+    speak.textContent = 'All sentences are done.'
     words.replaceChildren()
     raw.textContent = ''
     unclear.hidden = true
     startButton.disabled = true
     saveButton.disabled = true
-    status.textContent = '结果在 results/read-along.jsonl。'
+    status.textContent = 'Results are in results/read-along.jsonl.'
     return
   }
   const item = CASES[cursor]
@@ -108,14 +108,14 @@ function showCase() {
   raw.textContent = ''
   startButton.disabled = false
   saveButton.disabled = true
-  status.textContent = done.has(item.id) ? '这句已经有记录，再读会再存一条。' : '准备好了就点开始读。'
+  status.textContent = done.has(item.id) ? 'This sentence already has a record. Reading it again saves another one.' : 'Choose Start reading when you are ready.'
   render(view)
 }
 
 function httpsMicHint() {
   if (window.isSecureContext && navigator.mediaDevices?.getUserMedia) return ''
   const host = location.hostname
-  return `麦克风需要加密页面。先打开 http://${host}:4173/dev-ca.cer 安装并信任证书，再打开 https://${host}:8443`
+  return `The microphone needs HTTPS. Open http://${host}:4173/dev-ca.cer, install and trust the certificate, then open https://${host}:8443`
 }
 
 async function openMic() {
@@ -141,12 +141,12 @@ async function startReading() {
   try {
     await openMic()
   } catch (error) {
-    status.textContent = error && error.message ? error.message : '麦克风打不开。'
+    status.textContent = error && error.message ? error.message : 'The microphone could not be opened.'
     startButton.disabled = false
     return
   }
   resetSentencePerf()
-  status.textContent = workerReady ? '正在听。请读上面那句。' : '正在加载较大的英文模型，大约 180 MB。'
+  status.textContent = workerReady ? 'Listening. Read the sentence above.' : 'Loading the English model, about 180 MB.'
   if (!worker) {
     worker = new Worker('/js/asr-worker.js')
     worker.onmessage = (event) => onWorker(event.data)
@@ -181,7 +181,7 @@ async function onWorker(message) {
     try {
       await beginCapture()
     } catch (error) {
-      status.textContent = error && error.message ? error.message : '麦克风打不开。'
+      status.textContent = error && error.message ? error.message : 'The microphone could not be opened.'
       await stopCapture()
       startButton.disabled = false
     }
@@ -240,7 +240,7 @@ async function beginCapture() {
   }
   source.connect(node)
   saveButton.disabled = false
-  status.textContent = '正在听。请读上面那句。'
+  status.textContent = 'Listening. Read the sentence above.'
 }
 
 async function saveReading() {
@@ -295,14 +295,14 @@ async function saveReading() {
   }
   saving = false
   if (!response.ok) {
-    status.textContent = '没存上，再点一次保存。'
+    status.textContent = 'The result was not saved. Choose Finish and save again.'
     saveButton.disabled = false
     startButton.disabled = false
     return
   }
   done.add(item.id)
   cursor += 1
-  status.textContent = '已保存。'
+  status.textContent = 'Saved.'
   showCase()
 }
 
@@ -342,7 +342,7 @@ function wordSpan(text, status, heard) {
   const label = STATUS_LABEL[status] || status
   const note = document.createElement('small')
   note.textContent = heard && (status === 'wrong' || status === 'preview')
-    ? `${label} · 听成 ${heard}`
+    ? `${label} · heard ${heard}`
     : label
   span.append(note)
   return span

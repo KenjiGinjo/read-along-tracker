@@ -1,7 +1,7 @@
 {
   "name": "read-along-tracker",
   "version": "0.1.0",
-  "description": "将当前转写与英语参考句对齐，返回逐词跟读状态。",
+  "description": "Align a transcript to an English reference sentence and return a status for each word.",
   "license": "MIT",
   "repository": {
     "type": "git",

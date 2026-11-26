@@ -229,6 +229,6 @@ secureServer.listen(httpsPort, '0.0.0.0', () => {
   console.log(`https://127.0.0.1:${httpsPort}`)
   for (const address of lanAddresses()) {
     console.log(`https://${address}:${httpsPort}`)
-    console.log(`证书 http://${address}:${port}/dev-ca.cer`)
+    console.log(`Certificate http://${address}:${port}/dev-ca.cer`)
   }
 })
