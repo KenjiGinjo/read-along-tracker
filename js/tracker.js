@@ -5,7 +5,7 @@ const COST_MISS = 1
 const COST_EXTRA = 4
 const COST_SUB = 5
 
-export function splitWords(text) {
+function splitWords(text) {
   return String(text)
     .split(/\s+/)
     .filter(Boolean)
@@ -16,23 +16,42 @@ export function splitWords(text) {
     .filter((word) => word.norm)
 }
 
-export function tokenize(text) {
+function tokenize(text) {
   return splitWords(text).map((word) => word.norm)
 }
 
 export function trackSentence(text) {
   const state = createTracker(text)
   return {
-    hear(partial) {
-      return updateTracker(state, partial)
+    update(transcript) {
+      return present(updateTracker(state, transcript))
     },
-    commit(options) {
-      return commitTracker(state, options)
+    finish(transcript) {
+      if (typeof transcript === 'string') updateTracker(state, transcript)
+      return present(commitTracker(state, { freeze: true }))
     },
   }
 }
 
-export function createTracker(text) {
+function present(view) {
+  const words = []
+  const extras = []
+  for (const word of view.words) {
+    if (word.status === 'extra') {
+      const extra = { text: word.text, at: words.length }
+      if (word.unclear) extra.unclear = true
+      extras.push(extra)
+      continue
+    }
+    const item = { text: word.text, status: word.status }
+    if (word.heard) item.heard = word.heard
+    if (word.unclear) item.unclear = true
+    words.push(item)
+  }
+  return { words, extras }
+}
+
+function createTracker(text) {
   return {
     words: splitWords(text),
     accumulated: '',
@@ -44,7 +63,7 @@ export function createTracker(text) {
   }
 }
 
-export function updateTracker(state, partialText) {
+function updateTracker(state, partialText) {
   if (state.frozen) return state.frozenView
   const partial = String(partialText ?? '')
   const heardText = joinText(state.accumulated, partial)
@@ -57,7 +76,7 @@ export function updateTracker(state, partialText) {
   return paint(state, heard)
 }
 
-export function commitTracker(state, options = {}) {
+function commitTracker(state, options = {}) {
   if (state.frozen) return state.frozenView
   state.accumulated = joinText(state.accumulated, state.lastPartial)
   state.lastPartial = ''
@@ -88,7 +107,7 @@ function joinText(left, right) {
   return `${head} ${tail}`
 }
 
-export function align(target, heard) {
+function align(target, heard) {
   const n = target.length
   const m = heard.length
   const dp = Array.from({ length: n + 1 }, () => Array(m + 1).fill(Number.POSITIVE_INFINITY))
@@ -185,7 +204,6 @@ function paint(state, heard, options = {}) {
   if (!heard.length) {
     return {
       words: slice.map(blank),
-      unclear: false,
       transcript: state.lastPartial,
     }
   }
@@ -210,22 +228,22 @@ function paint(state, heard, options = {}) {
   }
 
   const words = []
-  let unclear = false
   for (let index = 0; index < slice.length; index += 1) {
-    for (const extra of extrasBefore[index]) {
-      words.push({ text: extra.heard, status: 'extra', heard: null })
-      if (!ops.some((op) => op.type === 'match' && op.j > extra.j)) unclear = true
-    }
+    for (const extra of extrasBefore[index]) words.push(markExtra(extra, ops))
     const op = targetOps.get(index)
-    words.push(markTarget(slice[index], op, proved, stable, settled && index === slice.length - 1))
-    if (op?.type === 'guess' && !(settled && index === slice.length - 1)) unclear = true
+    const marked = markTarget(slice[index], op, proved, stable, settled && index === slice.length - 1)
+    if (op?.type === 'guess' && !(settled && index === slice.length - 1)) marked.unclear = true
+    words.push(marked)
   }
-  for (const extra of extrasBefore[slice.length]) {
-    words.push({ text: extra.heard, status: 'extra', heard: null })
-    if (!ops.some((op) => op.type === 'match' && op.j > extra.j)) unclear = true
-  }
+  for (const extra of extrasBefore[slice.length]) words.push(markExtra(extra, ops))
 
-  return { words, unclear, transcript: state.lastPartial }
+  return { words, transcript: state.lastPartial }
+}
+
+function markExtra(extra, ops) {
+  const item = { text: extra.heard, status: 'extra', heard: null }
+  if (!ops.some((op) => op.type === 'match' && op.j > extra.j)) item.unclear = true
+  return item
 }
 
 function markTarget(word, op, proved, stable, settleGuess) {

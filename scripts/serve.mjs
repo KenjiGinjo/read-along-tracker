@@ -20,7 +20,7 @@ const types = {
   '.json': 'application/json; charset=utf-8',
 }
 
-const resultsFile = path.join(root, 'results', 'readalong.jsonl')
+const resultsFile = path.join(root, 'results', 'read-along.jsonl')
 const perfFile = path.join(root, 'results', 'perf.jsonl')
 
 const server = http.createServer((request, response) => {

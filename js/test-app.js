@@ -1,5 +1,5 @@
 import { CASES } from './cases.js'
-import { commitTracker, createTracker, updateTracker } from './tracker.js'
+import { trackSentence } from './tracker.js'
 
 const STATUS_LABEL = {
   pending: '未读',
@@ -22,7 +22,7 @@ const saveButton = document.querySelector('#save')
 
 let done = new Set()
 let cursor = 0
-let tracker = null
+let session = null
 let view = null
 let finals = ''
 let worker = null
@@ -95,12 +95,12 @@ function showCase() {
     unclear.hidden = true
     startButton.disabled = true
     saveButton.disabled = true
-    status.textContent = '结果在 results/readalong.jsonl。'
+    status.textContent = '结果在 results/read-along.jsonl。'
     return
   }
   const item = CASES[cursor]
-  tracker = createTracker(item.target)
-  view = updateTracker(tracker, '')
+  session = trackSentence(item.target)
+  view = session.update('')
   finals = ''
   progress.textContent = `${cursor + 1} / ${CASES.length}`
   target.textContent = item.target
@@ -131,8 +131,8 @@ async function openMic() {
 
 async function startReading() {
   const item = CASES[cursor]
-  tracker = createTracker(item.target)
-  view = updateTracker(tracker, '')
+  session = trackSentence(item.target)
+  view = session.update('')
   finals = ''
   raw.textContent = ''
   render(view)
@@ -208,11 +208,12 @@ async function onWorker(message) {
 function applyPartial(text) {
   window.clearTimeout(stableTimer)
   const live = String(text || '').trim()
-  raw.textContent = [finals, live].filter(Boolean).join(' ')
-  view = updateTracker(tracker, live)
+  const heard = [finals, live].filter(Boolean).join(' ')
+  raw.textContent = heard
+  view = session.update(heard)
   render(view)
   stableTimer = window.setTimeout(() => {
-    view = updateTracker(tracker, live)
+    view = session.update(heard)
     render(view)
   }, 500)
 }
@@ -220,12 +221,9 @@ function applyPartial(text) {
 function applyFinal(text) {
   window.clearTimeout(stableTimer)
   const live = String(text || '').trim()
-  if (live) {
-    updateTracker(tracker, live)
-    finals = [finals, live].filter(Boolean).join(' ')
-  }
+  if (live) finals = [finals, live].filter(Boolean).join(' ')
   raw.textContent = finals
-  view = commitTracker(tracker)
+  view = session.update(finals)
   render(view)
   saveButton.disabled = false
 }
@@ -251,7 +249,7 @@ async function saveReading() {
   saveButton.disabled = true
   window.clearTimeout(stableTimer)
   await stopCapture()
-  view = commitTracker(tracker, { freeze: true })
+  view = session.finish(finals)
   render(view)
   const item = CASES[cursor]
   const record = {
@@ -260,7 +258,7 @@ async function saveReading() {
     speak: item.speak,
     expect: item.expect,
     raw: raw.textContent,
-    unclear: Boolean(view && view.unclear),
+    unclear: Boolean(view && hasUnclear(view)),
     words: (view ? view.words : []).map((word) => ({
       text: word.text,
       status: word.status,
@@ -320,19 +318,32 @@ async function stopCapture() {
 }
 
 function render(next) {
-  unclear.hidden = !next.unclear
+  unclear.hidden = !hasUnclear(next)
   words.replaceChildren()
-  for (const word of next.words) {
-    const span = document.createElement('span')
-    span.className = `word ${word.status}`
-    span.dataset.status = word.status
-    span.append(word.text)
-    const label = STATUS_LABEL[word.status] || word.status
-    const note = document.createElement('small')
-    note.textContent = word.heard && (word.status === 'wrong' || word.status === 'preview')
-      ? `${label} · 听成 ${word.heard}`
-      : label
-    span.append(note)
-    words.append(span)
+  const extrasAt = Array.from({ length: next.words.length + 1 }, () => [])
+  for (const extra of next.extras) extrasAt[extra.at].push(extra)
+  for (let index = 0; index < next.words.length; index += 1) {
+    for (const extra of extrasAt[index]) words.append(wordSpan(extra.text, 'extra'))
+    const word = next.words[index]
+    words.append(wordSpan(word.text, word.status, word.heard))
   }
+  for (const extra of extrasAt[next.words.length]) words.append(wordSpan(extra.text, 'extra'))
+}
+
+function hasUnclear(view) {
+  return view.words.some((word) => word.unclear) || view.extras.some((extra) => extra.unclear)
+}
+
+function wordSpan(text, status, heard) {
+  const span = document.createElement('span')
+  span.className = `word ${status}`
+  span.dataset.status = status
+  span.append(text)
+  const label = STATUS_LABEL[status] || status
+  const note = document.createElement('small')
+  note.textContent = heard && (status === 'wrong' || status === 'preview')
+    ? `${label} · 听成 ${heard}`
+    : label
+  span.append(note)
+  return span
 }

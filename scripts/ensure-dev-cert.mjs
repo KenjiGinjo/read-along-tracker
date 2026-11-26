@@ -21,7 +21,7 @@ export function ensureDevCert(dir) {
     execFileSync('openssl', [
       'req', '-x509', '-newkey', 'rsa:2048', '-days', '825', '-nodes',
       '-keyout', caKey, '-out', caCert,
-      '-subj', '/CN=readalong-tracker dev CA',
+      '-subj', '/CN=read-along-tracker dev CA',
       '-addext', 'basicConstraints=critical,CA:TRUE',
       '-addext', 'keyUsage=critical,keyCertSign,cRLSign',
     ], { stdio: 'inherit' })
@@ -43,7 +43,7 @@ export function ensureDevCert(dir) {
     execFileSync('openssl', [
       'req', '-new', '-newkey', 'rsa:2048', '-nodes',
       '-keyout', key, '-out', csr,
-      '-subj', '/CN=readalong-tracker',
+      '-subj', '/CN=read-along-tracker',
     ], { stdio: 'inherit' })
     execFileSync('openssl', [
       'x509', '-req', '-in', csr,

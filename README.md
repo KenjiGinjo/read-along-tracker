@@ -1,44 +1,53 @@
-# readalong-tracker
+# read-along-tracker
 
-浏览器里离线做英语跟读跟踪：边读边看有没有跟上目标文本。音频不出设备。
+将当前转写与英语参考句对齐，返回与参考句一一对应的逐词状态。
 
-**现状：** v0.1.0。Chrome、Safari 的电脑和手机，以及桌面 Firefox 已经走过这一句。桌面 Edge 与 Chrome 同一内核；iPhone 上的 Chrome、Edge 用的是 Safari。本仓库代码与文档以 [MIT](LICENSE) 发布。
+## 安装
 
-跟读反馈慢，多半是等云端识别。本地流式识别加上自研跟踪，可以少等、少依赖网络。发音模型不从零训练，跟踪层自己做。
+```bash
+npm install read-along-tracker
+```
 
-## 做什么
+```js
+import { trackSentence } from 'read-along-tracker'
 
-先听示范，再跟读一遍。读的过程中就往前亮，这一句停住就定格。发音分留给云端。
+const session = trackSentence('Please close the door.')
+const live = session.update('Please close the door.')
+const done = session.finish()
+```
 
-- 目标句先在屏幕上。读到哪个词，哪个词就亮；还没稳定的只作预览。
-- 漏了、读成别的词，等后面的词对上再落锤，避免刚开口就标红。
-- 多读出来的词单独显示。重复刚读过的词、停下来、回头重读，都不算读错。
-- 这一小段完全对不上目标词，才提示没听清，而且不挡住后面已经对上的词。
-- 用户停住或这一句结束，结果定格，不再改。
+`update(transcript)` 用整段转写重新对齐。分段识别时，传入累计后的全文。
 
-## 不做什么
+## 返回值
 
-- 发音打分、音素评分、掌握度判定
+实测：`This is a small house.`，转写 `THIS IS A VERY SMALL HOUSE`，`finish` 后：
 
-识别器可能把含糊读音自动改成正确单词。这个项目只回答「有没有跟上文本」，不回答「发音标不标准」。
+```js
+{
+  words: [
+    { text: 'This', status: 'matched' },
+    { text: 'is', status: 'matched' },
+    { text: 'a', status: 'matched' },
+    { text: 'small', status: 'matched' },
+    { text: 'house.', status: 'matched' }
+  ],
+  extras: [{ text: 'very', at: 3 }]
+}
+```
 
-## 技术路线
+同一批录音里，`Please close the door.` 听成 `PLEASE BANANA` 时没有多读：`close` 为 `{ status: 'preview', heard: 'banana', unclear: true }`，`the` 和 `door.` 仍是 `pending`，`extras` 为 `[]`。
 
-只做 WebAssembly，用 [sherpa-onnx](https://k2-fsa.github.io/sherpa/onnx/pretrained_models/online-transducer/index.html) 的英文流式 transducer。麦克风采集放 AudioWorklet，推理放 Worker。
+`words` 与参考句等长。`status` 为 `pending`、`preview`、`matched`、`missed`、`wrong`。`heard` 只在替换时出现。
 
-模型权重不放进本仓库。页面用的是 sherpa-onnx v1.12.22 的英文流式大模型，大约 180 MB。这个包初始化时会再要大约 512 MB 内存。iPhone XR 及以上的 Safari 已经跑通。用户点「听一遍并跟读」之后才下载，进度显示在页面上，下过一次就留在这台设备上。
+`extras` 为多读的词。`at` 是间隙：小于 `words.length` 时位于该词之前，等于 `words.length` 时位于整句之后。上面的 `very` 在 `small` 之前。句尾多读时 `at` 等于 `words.length`，例如 `Please close the door blah` 稳定后为 `[{ text: 'blah', at: 4, unclear: true }]`。
 
-验收看两件事：处理持续快于录音；不严重卡顿、过热，或不被浏览器回收。浏览器只覆盖主流桌面和手机浏览器：Chrome、Safari、Firefox、Edge。
+`unclear` 只出现在没对上的那个词或多读上。
 
-## 许可
+`preview` 表示该词尚未稳定。`missed` 与 `wrong` 在后续词匹配成功，或调用 `finish` 后确定。重复、停顿和重读不记为 `wrong`。
 
-| 部分 | 许可 |
-| --- | --- |
-| 本仓库的代码和文档 | MIT |
-| sherpa-onnx | Apache-2.0，见上游仓库 |
-| 模型权重 | 各模型自己的许可证，下载前单独核对，不打进本仓库 |
+`finish` 固定当前结果。此后 `update` 不再改变它。
 
-## 跑起来
+## 开发
 
 ```bash
 npm test
@@ -46,8 +55,6 @@ npm run fetch-runtime
 npm start
 ```
 
-打开 <http://127.0.0.1:4173>。`fetch-runtime` 会把 sherpa-onnx 的英文流式 WASM 包下到 `runtime/`，这个目录不进仓库。页面上点「听一遍并跟读」：先朗读这一句，再开麦。识别判定停住后，逐词结果定格。
+打开 <http://127.0.0.1:4173>。`fetch-runtime` 将 sherpa-onnx v1.12.22 英文流式模型下载到 `runtime/`，约 180 MB。加载时另需约 512 MB 内存。
 
-手机要用麦克风时，打开 `https://` 那一页。局域网地址会印在 `npm start` 的输出里，证书从 `http://<主机>:4173/dev-ca.cer` 下载。
-
-别人接入时调用 `trackSentence(目标句)`。`hear(识别文本)` 返回当前每个词的状态，`commit()` 在这一句停住时定格。演示页只是这个函数的例子。
+[MIT](LICENSE)

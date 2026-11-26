@@ -63,7 +63,7 @@ function select(id) {
   for (const button of picker.querySelectorAll('button')) {
     button.setAttribute('aria-pressed', String(button.dataset.id === id))
   }
-  render(session.hear(''))
+  render(session.update(''))
   if (workerReady) worker.postMessage({ type: 'reset' })
 }
 
@@ -77,7 +77,7 @@ async function listenAlong() {
   session = trackSentence(current.text)
   finals = ''
   raw.textContent = ''
-  render(session.hear(''))
+  render(session.update(''))
   playButton.disabled = true
   stopButton.disabled = false
   try {
@@ -260,22 +260,20 @@ function formatMb(bytes) {
 function applyPartial(text) {
   window.clearTimeout(stableTimer)
   const live = String(text || '').trim()
-  raw.textContent = [finals, live].filter(Boolean).join(' ')
-  render(session.hear(live))
+  const heard = [finals, live].filter(Boolean).join(' ')
+  raw.textContent = heard
+  render(session.update(heard))
   stableTimer = window.setTimeout(() => {
-    render(session.hear(live))
+    render(session.update(heard))
   }, 500)
 }
 
 function applyFinal(text) {
   window.clearTimeout(stableTimer)
   const live = String(text || '').trim()
-  if (live) {
-    session.hear(live)
-    finals = [finals, live].filter(Boolean).join(' ')
-  }
+  if (live) finals = [finals, live].filter(Boolean).join(' ')
   raw.textContent = finals
-  render(session.commit({ freeze: true }))
+  render(session.finish(finals))
   finish('这一句定格了。')
 }
 
@@ -328,23 +326,31 @@ function finish(text, { keepStatus = false, dropWorker = false } = {}) {
 }
 
 function render(view) {
-  unclear.hidden = !view.unclear
+  unclear.hidden = !hasUnclear(view)
   words.replaceChildren()
-  for (const word of view.words) {
-    const span = document.createElement('span')
-    span.className = `word ${word.status}`
-    span.dataset.status = word.status
-    span.append(word.text)
-    const label = STATUS_LABEL[word.status]
-    if (word.heard && (word.status === 'wrong' || word.status === 'preview')) {
-      const note = document.createElement('small')
-      note.textContent = `${label} · 听成 ${word.heard}`
-      span.append(note)
-    } else {
-      const note = document.createElement('small')
-      note.textContent = label
-      span.append(note)
-    }
-    words.append(span)
+  const extrasAt = Array.from({ length: view.words.length + 1 }, () => [])
+  for (const extra of view.extras) extrasAt[extra.at].push(extra)
+  for (let index = 0; index < view.words.length; index += 1) {
+    for (const extra of extrasAt[index]) words.append(wordSpan(extra.text, 'extra'))
+    words.append(wordSpan(view.words[index].text, view.words[index].status, view.words[index].heard))
   }
+  for (const extra of extrasAt[view.words.length]) words.append(wordSpan(extra.text, 'extra'))
+}
+
+function hasUnclear(view) {
+  return view.words.some((word) => word.unclear) || view.extras.some((extra) => extra.unclear)
+}
+
+function wordSpan(text, status, heard) {
+  const span = document.createElement('span')
+  span.className = `word ${status}`
+  span.dataset.status = status
+  span.append(text)
+  const label = STATUS_LABEL[status]
+  const note = document.createElement('small')
+  note.textContent = heard && (status === 'wrong' || status === 'preview')
+    ? `${label} · 听成 ${heard}`
+    : label
+  span.append(note)
+  return span
 }
