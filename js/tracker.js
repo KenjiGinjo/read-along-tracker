@@ -36,6 +36,12 @@ export function trackSentence(text) {
       if (typeof transcript === 'string') updateTracker(state, transcript)
       return present(commitTracker(state, { freeze: true }))
     },
+    listen(options) {
+      if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+        return Promise.reject(new Error('listen() needs a browser microphone'))
+      }
+      return import('./listen.js').then(({ startListening }) => startListening(this, options))
+    },
   }
 }
 

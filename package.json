@@ -3,6 +3,10 @@
   "version": "0.1.0",
   "description": "将当前转写与英语参考句对齐，返回逐词跟读状态。",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/KenjiGinjo/read-along-tracker.git"
+  },
   "engines": {
     "node": ">=20"
   },
@@ -14,9 +18,17 @@
       "default": "./js/tracker.js"
     }
   },
+  "bin": {
+    "read-along-fetch": "scripts/fetch-runtime.mjs"
+  },
   "files": [
     "js/tracker.js",
-    "js/tracker.d.ts"
+    "js/tracker.d.ts",
+    "js/listen.js",
+    "js/asr-worker.js",
+    "js/audio-processor.js",
+    "scripts/fetch-runtime.mjs",
+    "scripts/download.mjs"
   ],
   "keywords": [
     "read-along",
@@ -26,8 +38,9 @@
   ],
   "scripts": {
     "fetch-runtime": "node scripts/fetch-runtime.mjs",
+    "postinstall": "node scripts/fetch-runtime.mjs",
     "start": "node scripts/serve.mjs",
-    "test": "node --test js/tracker.test.js",
+    "test": "node --test js/tracker.test.js js/fetch-runtime.test.js",
     "pack:check": "npm pack --dry-run"
   }
 }

@@ -18,9 +18,16 @@ export interface TrackResult {
   extras: ExtraWord[]
 }
 
+export interface ListenOptions {
+  url?: string
+  onProgress?: (loaded: number, total: number) => void
+  onUpdate?: (view: TrackResult) => void
+}
+
 export interface SentenceSession {
   update(transcript: string): TrackResult
   finish(transcript?: string): TrackResult
+  listen(options?: ListenOptions): Promise<() => void>
 }
 
 export function trackSentence(text: string): SentenceSession

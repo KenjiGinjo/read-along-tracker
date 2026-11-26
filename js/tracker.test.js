@@ -173,6 +173,13 @@ test('句子或转写过长时拒绝', () => {
   assert.deepEqual(marks(session.update(sentence)), ['matched', 'matched', 'matched', 'preview'])
 })
 
+test('没有麦克风时不能听', async () => {
+  await assert.rejects(
+    () => trackSentence(sentence).listen(),
+    /browser microphone/,
+  )
+})
+
 test('前半句已经跟上，整段补全后后半句接着对', () => {
   const session = trackSentence(sentence)
   session.update('Please close')

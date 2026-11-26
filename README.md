@@ -8,6 +8,14 @@
 npm install read-along-tracker
 ```
 
+安装时如果在终端里，会问模型存到哪。填相对当前项目的路径，例如 `public/runtime`，不要写本机绝对路径。约 180 MB，核对 SHA-256。该目录里已经有就跳过。`public/runtime` 在页面里这样用：
+
+```js
+listen({ url: '/runtime/' })
+```
+
+没有终端时不提问。模型的相对路径写在 `READ_ALONG_MODEL_RELATIVE_PATH=public/runtime`，或之后运行 `npx read-along-fetch public/runtime`。
+
 ```js
 import { trackSentence } from 'read-along-tracker'
 
@@ -17,6 +25,19 @@ const done = session.finish()
 ```
 
 `update(transcript)` 用整段转写重新对齐。分段识别时，传入累计后的全文。只保留英文字母、数字和撇号。参考句超过 200 个词，或转写超过 2000 个词、2 万个字符时，抛出 `RangeError`。
+
+浏览器里可以直接听，模型用安装时保存的那一份。`url` 是页面能访问到的地址。需要 HTTPS。`onProgress` 报告模型载入进度。
+
+```js
+const session = trackSentence('Please close the door.')
+const stop = await session.listen({
+  url: '/runtime/',
+  onProgress(loaded, total) {},
+  onUpdate(view) {},
+})
+```
+
+`onUpdate` 在转写变化时调用，值和 `update` 的返回值相同。这一句结束，或调用 `stop()`，结果就定格。
 
 ## 返回值
 
@@ -51,11 +72,11 @@ const done = session.finish()
 
 ```bash
 npm test
-npm run fetch-runtime
+npm run fetch-runtime -- runtime
 npm start
 ```
 
-打开 <http://127.0.0.1:4173>。`fetch-runtime` 将 sherpa-onnx v1.12.22 英文流式模型下载到 `runtime/`，约 180 MB，并核对发布页的 SHA-256。加载时另需约 512 MB 内存。
+打开 <http://127.0.0.1:4173>。上面的命令把 sherpa-onnx v1.12.22 英文流式模型下载到 `runtime/`，约 180 MB，并核对发布页的 SHA-256。本仓库的页面用 `listen({ url: '/runtime/' })`。加载时另需约 512 MB 内存。
 
 ## 许可
 

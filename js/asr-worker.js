@@ -5,6 +5,7 @@ let runtimeReady = false
 let apiReady = false
 let started = false
 let initAt = 0
+let fileUrls = null
 
 function post(type, extra = {}) {
   self.postMessage({ type, ...extra })
@@ -47,7 +48,9 @@ function startRecognizer() {
 
 self.Module = {
   locateFile(path) {
-    return new URL(`../runtime/${path}`, self.location.href).href
+    const name = String(path).split('/').pop()
+    if (fileUrls && fileUrls[name]) return fileUrls[name]
+    return new URL(`../runtime/${name}`, self.location.href).href
   },
   setStatus(status) {
     if (status) post('status', { status: String(status) })
@@ -66,14 +69,21 @@ self.onmessage = (event) => {
   const message = event.data || {}
   if (message.type === 'init') {
     initAt = performance.now()
+    fileUrls = message.files || null
     const base = new URL('../runtime/', self.location.href)
+    const mainJs = fileUrls?.['sherpa-onnx-wasm-main-asr.js']
+      || new URL('sherpa-onnx-wasm-main-asr.js', base).href
+    const asrJs = fileUrls?.['sherpa-onnx-asr.js']
+      || new URL('sherpa-onnx-asr.js', base).href
     try {
-      importScripts(new URL('sherpa-onnx-wasm-main-asr.js', base).href)
-      importScripts(new URL('sherpa-onnx-asr.js', base).href)
+      importScripts(mainJs)
+      importScripts(asrJs)
     } catch (error) {
       post('log', { message: error && error.stack ? error.stack : String(error) })
       post('error', {
-        message: '大模型还没准备好。runtime/sherpa-onnx-wasm-main-asr.js 和 .data 需要都在。',
+        message: fileUrls
+          ? '识别运行时没有加载出来。'
+          : '大模型还没准备好。runtime/sherpa-onnx-wasm-main-asr.js 和 .data 需要都在。',
       })
       return
     }
