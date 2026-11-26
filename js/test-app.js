@@ -1,0 +1,338 @@
+import { CASES } from './cases.js'
+import { commitTracker, createTracker, updateTracker } from './tracker.js'
+
+const STATUS_LABEL = {
+  pending: '未读',
+  preview: '预览',
+  matched: '跟上',
+  missed: '漏了',
+  wrong: '读错',
+  extra: '多读',
+}
+
+const progress = document.querySelector('#progress')
+const target = document.querySelector('#target')
+const speak = document.querySelector('#speak')
+const words = document.querySelector('#words')
+const unclear = document.querySelector('#unclear')
+const raw = document.querySelector('#raw')
+const status = document.querySelector('#status')
+const startButton = document.querySelector('#start')
+const saveButton = document.querySelector('#save')
+
+let done = new Set()
+let cursor = 0
+let tracker = null
+let view = null
+let finals = ''
+let worker = null
+let workerReady = false
+let audioCtx = null
+let media = null
+let stableTimer = 0
+let saving = false
+const perfMode = new URLSearchParams(location.search).get('perf') === '1'
+let perfReadyMs = 0
+let perfHeap = 0
+let perfAudioMs = 0
+let perfDecodeMs = 0
+let perfMaxDecode = 0
+let perfChunks = 0
+let longTaskCount = 0
+let longTaskMax = 0
+
+if (perfMode && window.PerformanceObserver) {
+  try {
+    const observer = new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        longTaskCount += 1
+        longTaskMax = Math.max(longTaskMax, entry.duration)
+      }
+    })
+    observer.observe({ type: 'longtask', buffered: true })
+  } catch {
+    // This browser does not report long tasks.
+  }
+}
+
+startButton.addEventListener('click', startReading)
+saveButton.addEventListener('click', saveReading)
+
+await loadDone()
+showCase()
+
+function resetSentencePerf() {
+  perfAudioMs = 0
+  perfDecodeMs = 0
+  perfMaxDecode = 0
+  perfChunks = 0
+  longTaskCount = 0
+  longTaskMax = 0
+}
+
+async function loadDone() {
+  if (perfMode) {
+    cursor = 0
+    const lede = document.querySelector('.lede')
+    if (lede) lede.textContent = '性能测试。照着「请读」读，读完停一下再保存。耗时和内存写到 results/perf.jsonl。'
+    return
+  }
+  const response = await fetch('/api/results')
+  const body = await response.json()
+  done = new Set((body.items || []).map((item) => item.id))
+  cursor = CASES.findIndex((item) => !done.has(item.id))
+  if (cursor < 0) cursor = CASES.length
+}
+
+function showCase() {
+  window.clearTimeout(stableTimer)
+  if (cursor >= CASES.length) {
+    progress.textContent = `${CASES.length} / ${CASES.length}`
+    target.textContent = ''
+    speak.textContent = '全部读完了。'
+    words.replaceChildren()
+    raw.textContent = ''
+    unclear.hidden = true
+    startButton.disabled = true
+    saveButton.disabled = true
+    status.textContent = '结果在 results/readalong.jsonl。'
+    return
+  }
+  const item = CASES[cursor]
+  tracker = createTracker(item.target)
+  view = updateTracker(tracker, '')
+  finals = ''
+  progress.textContent = `${cursor + 1} / ${CASES.length}`
+  target.textContent = item.target
+  speak.textContent = item.speak
+  raw.textContent = ''
+  startButton.disabled = false
+  saveButton.disabled = true
+  status.textContent = done.has(item.id) ? '这句已经有记录，再读会再存一条。' : '准备好了就点开始读。'
+  render(view)
+}
+
+function httpsMicHint() {
+  if (window.isSecureContext && navigator.mediaDevices?.getUserMedia) return ''
+  const host = location.hostname
+  return `麦克风需要加密页面。先打开 http://${host}:4173/dev-ca.cer 安装并信任证书，再打开 https://${host}:8443`
+}
+
+async function openMic() {
+  const hint = httpsMicHint()
+  if (hint) throw new Error(hint)
+  await stopCapture()
+  media = await navigator.mediaDevices.getUserMedia({
+    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+  })
+  audioCtx = new AudioContext()
+  await audioCtx.resume()
+}
+
+async function startReading() {
+  const item = CASES[cursor]
+  tracker = createTracker(item.target)
+  view = updateTracker(tracker, '')
+  finals = ''
+  raw.textContent = ''
+  render(view)
+  startButton.disabled = true
+  saveButton.disabled = true
+  try {
+    await openMic()
+  } catch (error) {
+    status.textContent = error && error.message ? error.message : '麦克风打不开。'
+    startButton.disabled = false
+    return
+  }
+  resetSentencePerf()
+  status.textContent = workerReady ? '正在听。请读上面那句。' : '正在加载较大的英文模型，大约 180 MB。'
+  if (!worker) {
+    worker = new Worker('/js/asr-worker.js')
+    worker.onmessage = (event) => onWorker(event.data)
+    worker.postMessage({ type: 'init' })
+    return
+  }
+  if (workerReady) {
+    worker.postMessage({ type: 'reset' })
+    finals = ''
+    await beginCapture()
+  }
+}
+
+async function onWorker(message) {
+  if (message.type === 'status' && message.status) {
+    status.textContent = message.status
+    return
+  }
+  if (message.type === 'log' && message.message) {
+    console.warn(message.message)
+    return
+  }
+  if (message.type === 'error') {
+    status.textContent = message.message
+    await stopCapture()
+    startButton.disabled = false
+    return
+  }
+  if (message.type === 'ready') {
+    workerReady = true
+    if (!media) return
+    try {
+      await beginCapture()
+    } catch (error) {
+      status.textContent = error && error.message ? error.message : '麦克风打不开。'
+      await stopCapture()
+      startButton.disabled = false
+    }
+    return
+  }
+  if (message.type === 'perf') {
+    if (message.kind === 'ready') {
+      perfReadyMs = message.readyMs
+      perfHeap = message.heapBytes
+    }
+    if (message.kind === 'chunk') {
+      perfChunks += 1
+      perfAudioMs += message.audioMs
+      perfDecodeMs += message.decodeMs
+      perfMaxDecode = Math.max(perfMaxDecode, message.decodeMs)
+      perfHeap = Math.max(perfHeap, message.heapBytes || 0)
+    }
+    return
+  }
+  if (message.type === 'partial') applyPartial(message.text)
+  if (message.type === 'final') applyFinal(message.text)
+}
+
+function applyPartial(text) {
+  window.clearTimeout(stableTimer)
+  const live = String(text || '').trim()
+  raw.textContent = [finals, live].filter(Boolean).join(' ')
+  view = updateTracker(tracker, live)
+  render(view)
+  stableTimer = window.setTimeout(() => {
+    view = updateTracker(tracker, live)
+    render(view)
+  }, 500)
+}
+
+function applyFinal(text) {
+  window.clearTimeout(stableTimer)
+  const live = String(text || '').trim()
+  if (live) {
+    updateTracker(tracker, live)
+    finals = [finals, live].filter(Boolean).join(' ')
+  }
+  raw.textContent = finals
+  view = commitTracker(tracker)
+  render(view)
+  saveButton.disabled = false
+}
+
+async function beginCapture() {
+  if (!media || !audioCtx) return
+  await audioCtx.resume()
+  await audioCtx.audioWorklet.addModule('/js/audio-processor.js')
+  const source = audioCtx.createMediaStreamSource(media)
+  const node = new AudioWorkletNode(audioCtx, 'pcm-capture')
+  node.port.onmessage = (event) => {
+    const samples = event.data
+    if (worker) worker.postMessage({ type: 'audio', samples }, [samples.buffer])
+  }
+  source.connect(node)
+  saveButton.disabled = false
+  status.textContent = '正在听。请读上面那句。'
+}
+
+async function saveReading() {
+  if (saving || cursor >= CASES.length) return
+  saving = true
+  saveButton.disabled = true
+  window.clearTimeout(stableTimer)
+  await stopCapture()
+  view = commitTracker(tracker, { freeze: true })
+  render(view)
+  const item = CASES[cursor]
+  const record = {
+    id: item.id,
+    target: item.target,
+    speak: item.speak,
+    expect: item.expect,
+    raw: raw.textContent,
+    unclear: Boolean(view && view.unclear),
+    words: (view ? view.words : []).map((word) => ({
+      text: word.text,
+      status: word.status,
+      heard: word.heard,
+    })),
+    at: new Date().toISOString(),
+  }
+  const response = await fetch('/api/results', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(record),
+  })
+  if (response.ok && perfMode) {
+    const jsHeap = performance.memory ? performance.memory.usedJSHeapSize : null
+    await fetch('/api/perf', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id: item.id,
+        at: record.at,
+        ua: navigator.userAgent,
+        readyMs: Math.round(perfReadyMs),
+        heapBytes: perfHeap,
+        jsHeap,
+        audioMs: Math.round(perfAudioMs),
+        decodeMs: Math.round(perfDecodeMs),
+        maxDecodeMs: Math.round(perfMaxDecode),
+        chunks: perfChunks,
+        rtf: perfAudioMs ? Number((perfDecodeMs / perfAudioMs).toFixed(3)) : null,
+        longTasks: longTaskCount,
+        maxLongTaskMs: Math.round(longTaskMax),
+      }),
+    })
+  }
+  saving = false
+  if (!response.ok) {
+    status.textContent = '没存上，再点一次保存。'
+    saveButton.disabled = false
+    startButton.disabled = false
+    return
+  }
+  done.add(item.id)
+  cursor += 1
+  status.textContent = '已保存。'
+  showCase()
+}
+
+async function stopCapture() {
+  if (media) {
+    for (const track of media.getTracks()) track.stop()
+    media = null
+  }
+  if (audioCtx) {
+    await audioCtx.close()
+    audioCtx = null
+  }
+}
+
+function render(next) {
+  unclear.hidden = !next.unclear
+  words.replaceChildren()
+  for (const word of next.words) {
+    const span = document.createElement('span')
+    span.className = `word ${word.status}`
+    span.dataset.status = word.status
+    span.append(word.text)
+    const label = STATUS_LABEL[word.status] || word.status
+    const note = document.createElement('small')
+    note.textContent = word.heard && (word.status === 'wrong' || word.status === 'preview')
+      ? `${label} · 听成 ${word.heard}`
+      : label
+    span.append(note)
+    words.append(span)
+  }
+}

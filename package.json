@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "fetch-runtime": "node scripts/fetch-runtime.mjs",
+    "fetch-model-68": "node scripts/fetch-model-68.mjs",
     "start": "node scripts/serve.mjs",
     "test": "node --test js/tracker.test.js"
   }

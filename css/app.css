@@ -34,8 +34,27 @@ h1 {
 
 .lede,
 .raw,
-.status {
+.status,
+.kicker,
+.target {
   color: var(--muted);
+}
+
+.kicker {
+  margin: 1.25rem 0 0.2rem;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.85rem;
+}
+
+.target {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.speak {
+  margin: 0.2rem 0 0;
+  font-size: 2rem;
+  line-height: 1.3;
 }
 
 .picker,

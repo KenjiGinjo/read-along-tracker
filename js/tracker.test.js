@@ -103,6 +103,54 @@ test('这一句定格之后不再改', () => {
   assert.deepEqual(marks(again), ['matched', 'matched', 'matched', 'matched'])
 })
 
+test('隔开两个词，后面的词仍能对上', () => {
+  const state = createTracker('I have three red books.')
+  updateTracker(state, 'I have books.')
+  const settled = commitTracker(state)
+  assert.equal(settled.words[2].status, 'missed')
+  assert.equal(settled.words[3].status, 'missed')
+  assert.equal(settled.words[4].status, 'matched')
+})
+
+test('断成两段后按整句再对', () => {
+  const state = createTracker(sentence)
+  updateTracker(state, 'Please open')
+  commitTracker(state)
+  updateTracker(state, 'their door')
+  const view = updateTracker(state, 'their door')
+  assert.equal(view.words[1].status, 'wrong')
+  assert.equal(view.words[1].heard, 'open')
+  assert.equal(view.words[2].status, 'wrong')
+  assert.equal(view.words[2].heard, 'their')
+  assert.equal(view.words[3].status, 'matched')
+})
+
+test('句尾换词，停住后标成读错', () => {
+  const ship = createTracker('I see a ship.')
+  updateTracker(ship, 'I see a sheep.')
+  const sheep = commitTracker(ship)
+  assert.equal(sheep.words[3].status, 'wrong')
+  assert.equal(sheep.words[3].heard, 'sheep')
+  assert.equal(sheep.unclear, false)
+
+  const water = createTracker('We need more water.')
+  updateTracker(water, 'We need more coffee.')
+  const coffee = commitTracker(water)
+  assert.equal(coffee.words[3].status, 'wrong')
+  assert.equal(coffee.words[3].heard, 'coffee')
+})
+
+test('对调的词不要当成重复吃掉', () => {
+  const state = createTracker('The dog chased the cat.')
+  updateTracker(state, 'The cat chased the dog.')
+  const view = commitTracker(state)
+  assert.equal(view.words[1].status, 'wrong')
+  assert.equal(view.words[1].heard, 'cat')
+  assert.equal(view.words[2].status, 'matched')
+  assert.equal(view.words[4].status, 'wrong')
+  assert.equal(view.words[4].heard, 'dog')
+})
+
 test('确认前半句之后，后半句接着对', () => {
   const state = createTracker(sentence)
   updateTracker(state, 'Please close')

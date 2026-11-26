@@ -1,7 +1,8 @@
 const MAX_REPEAT = 4
 const COST_MATCH = 0
 const COST_REPEAT = 1
-const COST_GAP = 4
+const COST_MISS = 1
+const COST_EXTRA = 4
 const COST_SUB = 5
 
 export function splitWords(text) {
@@ -22,8 +23,7 @@ export function tokenize(text) {
 export function createTracker(text) {
   return {
     words: splitWords(text),
-    locked: [],
-    lockedTargetCount: 0,
+    accumulated: '',
     lastKey: '',
     stableTicks: 0,
     lastPartial: '',
@@ -35,7 +35,8 @@ export function createTracker(text) {
 export function updateTracker(state, partialText) {
   if (state.frozen) return state.frozenView
   const partial = String(partialText ?? '')
-  const heard = tokenize(partial)
+  const heardText = joinText(state.accumulated, partial)
+  const heard = tokenize(heardText)
   const key = heard.join(' ')
   if (key && key === state.lastKey) state.stableTicks += 1
   else state.stableTicks = key ? 1 : 0
@@ -46,21 +47,16 @@ export function updateTracker(state, partialText) {
 
 export function commitTracker(state, options = {}) {
   if (state.frozen) return state.frozenView
-  const heard = tokenize(state.lastPartial)
-  const view = paint(state, heard, { forceStable: true })
-  const prefix = []
-  let targetCount = state.lockedTargetCount
-  for (const word of view.words.slice(state.locked.length)) {
-    if (word.status === 'pending' || word.status === 'preview') break
-    prefix.push(copyMark(word))
-    if (word.status !== 'extra') targetCount += 1
-  }
-  state.locked = [...state.locked.map(copyMark), ...prefix]
-  state.lockedTargetCount = targetCount
+  state.accumulated = joinText(state.accumulated, state.lastPartial)
+  state.lastPartial = ''
   state.lastKey = ''
   state.stableTicks = 0
-  state.lastPartial = ''
-  const done = targetCount >= state.words.length
+  const heard = tokenize(state.accumulated)
+  const view = paint(state, heard, { forceStable: true })
+  const targetWords = view.words.filter((word) => word.status !== 'extra')
+  const done = targetWords.every((word) => (
+    word.status === 'matched' || word.status === 'missed' || word.status === 'wrong'
+  ))
   if (done || options.freeze) {
     state.frozen = true
     state.frozenView = view
@@ -72,6 +68,14 @@ function normalizeToken(token) {
   return token.toLowerCase().replace(/[^a-z0-9']+/g, '')
 }
 
+function joinText(left, right) {
+  const head = String(left || '').trim()
+  const tail = String(right || '').trim()
+  if (!head) return tail
+  if (!tail) return head
+  return `${head} ${tail}`
+}
+
 export function align(target, heard) {
   const n = target.length
   const m = heard.length
@@ -80,27 +84,27 @@ export function align(target, heard) {
   dp[0][0] = 0
 
   for (let j = 1; j <= m; j += 1) {
-    dp[0][j] = dp[0][j - 1] + COST_GAP
+    dp[0][j] = dp[0][j - 1] + COST_EXTRA
     prev[0][j] = { i: 0, j: j - 1, type: 'extra' }
   }
   for (let i = 1; i <= n; i += 1) {
-    dp[i][0] = dp[i - 1][0] + COST_GAP
+    dp[i][0] = dp[i - 1][0] + COST_MISS
     prev[i][0] = { i: i - 1, j: 0, type: 'miss' }
     for (let j = 1; j <= m; j += 1) {
       const same = target[i - 1] === heard[j - 1]
       let best = dp[i - 1][j - 1] + (same ? COST_MATCH : COST_SUB)
       let choice = { i: i - 1, j: j - 1, type: same ? 'match' : 'wrong' }
 
-      const deleted = dp[i - 1][j] + COST_GAP
+      const deleted = dp[i - 1][j] + COST_MISS
       if (deleted < best) {
         best = deleted
         choice = { i: i - 1, j, type: 'miss' }
       }
 
-      let inserted = dp[i][j - 1] + COST_GAP
+      let inserted = dp[i][j - 1] + COST_EXTRA
       let insertType = 'extra'
-      for (let r = 1; r <= MAX_REPEAT && i - r >= 0; r += 1) {
-        if (target[i - r] === heard[j - 1]) {
+      for (let r = 1; r <= MAX_REPEAT && j - 1 - r >= 0; r += 1) {
+        if (heard[j - 1 - r] === heard[j - 1]) {
           const repeated = dp[i][j - 1] + COST_REPEAT
           if (repeated < inserted) {
             inserted = repeated
@@ -164,15 +168,11 @@ function blank(word) {
   return { text: word.display, status: 'pending', heard: null }
 }
 
-function copyMark(word) {
-  return { text: word.text, status: word.status, heard: word.heard ?? null }
-}
-
 function paint(state, heard, options = {}) {
-  const slice = state.words.slice(state.lockedTargetCount)
+  const slice = state.words
   if (!heard.length) {
     return {
-      words: [...state.locked.map(copyMark), ...slice.map(blank)],
+      words: slice.map(blank),
       unclear: false,
       transcript: state.lastPartial,
     }
@@ -182,7 +182,12 @@ function paint(state, heard, options = {}) {
   const lastJ = heard.length - 1
   const volatile = !options.forceStable && state.stableTicks < 2
   const stable = (j) => j == null || !volatile || j < lastJ
-  const proved = (index) => ops.some((op) => op.type === 'match' && op.index > index && (options.forceStable || stable(op.j)))
+  const settled = options.forceStable || !volatile
+  const proved = (index) => {
+    const later = ops.some((op) => op.type === 'match' && op.index > index && (settled || stable(op.j)))
+    if (later) return true
+    return settled && index === slice.length - 1
+  }
   const extrasBefore = Array.from({ length: slice.length + 1 }, () => [])
   const targetOps = new Map()
 
@@ -192,15 +197,16 @@ function paint(state, heard, options = {}) {
     else targetOps.set(op.index, op)
   }
 
-  const words = [...state.locked.map(copyMark)]
+  const words = []
   let unclear = false
   for (let index = 0; index < slice.length; index += 1) {
     for (const extra of extrasBefore[index]) {
       words.push({ text: extra.heard, status: 'extra', heard: null })
       if (!ops.some((op) => op.type === 'match' && op.j > extra.j)) unclear = true
     }
-    words.push(markTarget(slice[index], targetOps.get(index), proved, stable))
-    if (targetOps.get(index)?.type === 'guess') unclear = true
+    const op = targetOps.get(index)
+    words.push(markTarget(slice[index], op, proved, stable, settled && index === slice.length - 1))
+    if (op?.type === 'guess' && !(settled && index === slice.length - 1)) unclear = true
   }
   for (const extra of extrasBefore[slice.length]) {
     words.push({ text: extra.heard, status: 'extra', heard: null })
@@ -210,9 +216,12 @@ function paint(state, heard, options = {}) {
   return { words, unclear, transcript: state.lastPartial }
 }
 
-function markTarget(word, op, proved, stable) {
+function markTarget(word, op, proved, stable, settleGuess) {
   if (!op) return blank(word)
-  if (op.type === 'guess') return { text: word.display, status: 'preview', heard: op.heard }
+  if (op.type === 'guess') {
+    if (settleGuess) return { text: word.display, status: 'wrong', heard: op.heard }
+    return { text: word.display, status: 'preview', heard: op.heard }
+  }
   if (op.type === 'miss') {
     return { text: word.display, status: proved(op.index) ? 'missed' : 'pending', heard: null }
   }

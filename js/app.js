@@ -144,6 +144,30 @@ function stopPlayback() {
   stableTimer = 0
 }
 
+function httpsMicHint() {
+  if (window.isSecureContext && navigator.mediaDevices?.getUserMedia) return ''
+  const host = location.hostname
+  return `麦克风需要加密页面。先打开 http://${host}:4173/dev-ca.cer 安装并信任证书，再打开 https://${host}:8443`
+}
+
+async function openMic() {
+  const hint = httpsMicHint()
+  if (hint) throw new Error(hint)
+  if (media) {
+    for (const track of media.getTracks()) track.stop()
+    media = null
+  }
+  if (audioCtx) {
+    await audioCtx.close()
+    audioCtx = null
+  }
+  media = await navigator.mediaDevices.getUserMedia({
+    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+  })
+  audioCtx = new AudioContext()
+  await audioCtx.resume()
+}
+
 async function startMic() {
   stopPlayback()
   tracker = createTracker(current.text)
@@ -153,7 +177,14 @@ async function startMic() {
   stopButton.disabled = false
   micButton.disabled = true
   playButton.disabled = true
-  status.textContent = '正在加载识别运行时，大约 167 MB，第一次会比较久。'
+  try {
+    await openMic()
+  } catch (error) {
+    status.textContent = error && error.message ? error.message : '麦克风打不开。'
+    await stopMic({ keepStatus: true })
+    return
+  }
+  status.textContent = '正在加载较大的英文模型，大约 180 MB，第一次会比较久。'
 
   worker = new Worker('/js/asr-worker.js')
   worker.onmessage = (event) => onWorker(event.data)
@@ -175,6 +206,7 @@ async function onWorker(message) {
     return
   }
   if (message.type === 'ready') {
+    if (!media) return
     try {
       await beginCapture()
     } catch (error) {
@@ -209,10 +241,8 @@ function applyFinal(text) {
 }
 
 async function beginCapture() {
-  media = await navigator.mediaDevices.getUserMedia({
-    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
-  })
-  audioCtx = new AudioContext()
+  if (!media || !audioCtx) return
+  await audioCtx.resume()
   await audioCtx.audioWorklet.addModule('/js/audio-processor.js')
   const source = audioCtx.createMediaStreamSource(media)
   const node = new AudioWorkletNode(audioCtx, 'pcm-capture')

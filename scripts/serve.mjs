@@ -1,10 +1,14 @@
 import fs from 'node:fs'
 import http from 'node:http'
+import https from 'node:https'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { ensureDevCert, lanAddresses } from './ensure-dev-cert.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const port = Number(process.env.PORT || 4173)
+const httpsPort = Number(process.env.HTTPS_PORT || 8443)
+const devCert = ensureDevCert(path.join(root, 'certs'))
 const types = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -16,8 +20,28 @@ const types = {
   '.json': 'application/json; charset=utf-8',
 }
 
+const resultsFile = path.join(root, 'results', 'readalong.jsonl')
+const perfFile = path.join(root, 'results', 'perf.jsonl')
+
 const server = http.createServer((request, response) => {
   const url = new URL(request.url, `http://${request.headers.host}`)
+  if (url.pathname === '/dev-ca.cer') {
+    response.writeHead(200, {
+      'Content-Type': 'application/x-x509-ca-cert',
+      'Content-Disposition': 'attachment; filename="dev-ca.cer"',
+      'Cache-Control': 'no-cache',
+    })
+    response.end(fs.readFileSync(devCert.caDer))
+    return
+  }
+  if (url.pathname === '/api/results') {
+    handleResults(request, response)
+    return
+  }
+  if (url.pathname === '/api/perf') {
+    handlePerf(request, response)
+    return
+  }
   let pathname = decodeURIComponent(url.pathname)
   if (pathname.endsWith('/')) pathname += 'index.html'
   const file = path.normalize(path.join(root, pathname))
@@ -40,6 +64,123 @@ const server = http.createServer((request, response) => {
   })
 })
 
-server.listen(port, '127.0.0.1', () => {
+function handleResults(request, response) {
+  if (request.method === 'GET') {
+    response.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
+    response.end(JSON.stringify({ items: readResults() }))
+    return
+  }
+  if (request.method !== 'POST') {
+    response.writeHead(405)
+    response.end()
+    return
+  }
+  const chunks = []
+  let size = 0
+  request.on('data', (chunk) => {
+    size += chunk.length
+    if (size > 100_000) {
+      response.writeHead(413)
+      response.end()
+      request.destroy()
+      return
+    }
+    chunks.push(chunk)
+  })
+  request.on('end', () => {
+    let record
+    try {
+      record = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+    } catch {
+      response.writeHead(400)
+      response.end()
+      return
+    }
+    if (!record || typeof record.id !== 'string' || typeof record.target !== 'string') {
+      response.writeHead(400)
+      response.end()
+      return
+    }
+    fs.mkdirSync(path.dirname(resultsFile), { recursive: true })
+    fs.appendFileSync(resultsFile, `${JSON.stringify(record)}\n`)
+    response.writeHead(204)
+    response.end()
+  })
+}
+
+function handlePerf(request, response) {
+  if (request.method === 'GET') {
+    response.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
+    response.end(JSON.stringify({ items: readLines(perfFile) }))
+    return
+  }
+  if (request.method !== 'POST') {
+    response.writeHead(405)
+    response.end()
+    return
+  }
+  const chunks = []
+  let size = 0
+  request.on('data', (chunk) => {
+    size += chunk.length
+    if (size > 100_000) {
+      response.writeHead(413)
+      response.end()
+      request.destroy()
+      return
+    }
+    chunks.push(chunk)
+  })
+  request.on('end', () => {
+    let record
+    try {
+      record = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+    } catch {
+      response.writeHead(400)
+      response.end()
+      return
+    }
+    if (!record || typeof record.id !== 'string') {
+      response.writeHead(400)
+      response.end()
+      return
+    }
+    fs.mkdirSync(path.dirname(perfFile), { recursive: true })
+    fs.appendFileSync(perfFile, `${JSON.stringify(record)}\n`)
+    response.writeHead(204)
+    response.end()
+  })
+}
+
+function readLines(file) {
+  try {
+    return fs.readFileSync(file, 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => JSON.parse(line))
+  } catch {
+    return []
+  }
+}
+
+function readResults() {
+  return readLines(resultsFile)
+}
+
+const secureServer = https.createServer({
+  cert: fs.readFileSync(devCert.cert),
+  key: fs.readFileSync(devCert.key),
+}, server.listeners('request')[0])
+
+server.listen(port, '0.0.0.0', () => {
   console.log(`http://127.0.0.1:${port}`)
+  for (const address of lanAddresses()) console.log(`http://${address}:${port}`)
+})
+
+secureServer.listen(httpsPort, '0.0.0.0', () => {
+  console.log(`https://127.0.0.1:${httpsPort}`)
+  for (const address of lanAddresses()) {
+    console.log(`https://${address}:${httpsPort}`)
+    console.log(`证书 http://${address}:${port}/dev-ca.cer`)
+  }
 })

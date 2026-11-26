@@ -4,6 +4,7 @@ let lastText = ''
 let runtimeReady = false
 let apiReady = false
 let started = false
+let initAt = 0
 
 function post(type, extra = {}) {
   self.postMessage({ type, ...extra })
@@ -20,6 +21,11 @@ function ensureHeap(module) {
   })
 }
 
+function heapBytes() {
+  const memory = self.Module && self.Module.wasmMemory
+  return memory && memory.buffer ? memory.buffer.byteLength : 0
+}
+
 function startRecognizer() {
   if (started || !runtimeReady || !apiReady) return
   started = true
@@ -29,6 +35,11 @@ function startRecognizer() {
     if (!recognizer.handle) throw new Error('识别器没有创建出来。')
     stream = recognizer.createStream()
     post('ready')
+    post('perf', {
+      kind: 'ready',
+      readyMs: initAt ? performance.now() - initAt : 0,
+      heapBytes: heapBytes(),
+    })
   } catch (error) {
     post('error', { message: error && error.message ? error.message : String(error) })
   }
@@ -54,6 +65,7 @@ self.Module = {
 self.onmessage = (event) => {
   const message = event.data || {}
   if (message.type === 'init') {
+    initAt = performance.now()
     const base = new URL('../runtime/', self.location.href)
     try {
       importScripts(new URL('sherpa-onnx-wasm-main-asr.js', base).href)
@@ -61,7 +73,7 @@ self.onmessage = (event) => {
     } catch (error) {
       post('log', { message: error && error.stack ? error.stack : String(error) })
       post('error', {
-        message: '识别运行时还没准备好。先在仓库目录运行 npm run fetch-runtime。',
+        message: '大模型还没准备好。runtime/sherpa-onnx-wasm-main-asr.js 和 .data 需要都在。',
       })
       return
     }
@@ -74,7 +86,16 @@ self.onmessage = (event) => {
     return
   }
 
+  if (message.type === 'reset' && recognizer) {
+    if (stream && stream.free) stream.free()
+    stream = recognizer.createStream()
+    lastText = ''
+    post('partial', { text: '' })
+    return
+  }
+
   if (message.type === 'audio' && recognizer && stream) {
+    const decodeStarted = performance.now()
     stream.acceptWaveform(16000, message.samples)
     while (recognizer.isReady(stream)) recognizer.decode(stream)
     const result = recognizer.getResult(stream)
@@ -88,6 +109,12 @@ self.onmessage = (event) => {
       recognizer.reset(stream)
       lastText = ''
     }
+    post('perf', {
+      kind: 'chunk',
+      audioMs: message.samples.length / 16,
+      decodeMs: performance.now() - decodeStarted,
+      heapBytes: heapBytes(),
+    })
     return
   }
 
