@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "description": "Align a transcript to an English reference sentence and return a status for each word.",
   "license": "MIT",
+  "homepage": "https://kenjiginjo.github.io/read-along-tracker/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/KenjiGinjo/read-along-tracker.git"

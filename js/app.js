@@ -117,7 +117,7 @@ async function listenAlong() {
     }
     return
   }
-  status.textContent = 'Loading the English model, about 180 MB. The first time takes a while.'
+  status.textContent = 'Loading the English model, about 80 MB. The first time takes a while.'
 }
 
 function beginRun() {
@@ -191,15 +191,24 @@ async function ensureWorker() {
   }
   await controlRuntime()
   if (worker) return
-  worker = new Worker('/js/asr-worker.js')
+  worker = new Worker(new URL('./asr-worker.js', import.meta.url))
   worker.onmessage = (event) => onWorker(event.data)
-  worker.postMessage({ type: 'init' })
+  const runtimeFile = (name) => new URL(`../runtime/${name}`, import.meta.url).href
+  worker.postMessage({
+    type: 'init',
+    files: {
+      'sherpa-onnx-wasm-main-asr.js': runtimeFile('sherpa-onnx-wasm-main-asr.en-68.js'),
+      'sherpa-onnx-wasm-main-asr.wasm': runtimeFile('sherpa-onnx-wasm-main-asr.wasm'),
+      'sherpa-onnx-wasm-main-asr.en-68.data': runtimeFile('sherpa-onnx-wasm-main-asr.en-68.data'),
+      'sherpa-onnx-asr.js': runtimeFile('sherpa-onnx-asr.js'),
+    },
+  })
 }
 
 async function controlRuntime() {
   if (!('serviceWorker' in navigator)) return
   try {
-    await navigator.serviceWorker.register('/sw.js')
+    await navigator.serviceWorker.register(new URL('../sw.js', import.meta.url))
     await navigator.serviceWorker.ready
     if (navigator.serviceWorker.controller) return
     await new Promise((resolve) => {
@@ -281,7 +290,7 @@ async function beginCapture() {
   if (!wantCapture || !media || !audioCtx || workletNode || openingCapture) return
   openingCapture = true
   await audioCtx.resume()
-  await audioCtx.audioWorklet.addModule('/js/audio-processor.js')
+  await audioCtx.audioWorklet.addModule(new URL('./audio-processor.js', import.meta.url))
   openingCapture = false
   if (!wantCapture || !media || workletNode) return
   sourceNode = audioCtx.createMediaStreamSource(media)

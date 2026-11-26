@@ -1,4 +1,8 @@
-runtime/
+runtime/*
+!runtime/sherpa-onnx-wasm-main-asr.en-68.data
+!runtime/sherpa-onnx-wasm-main-asr.en-68.js
+!runtime/sherpa-onnx-wasm-main-asr.wasm
+!runtime/sherpa-onnx-asr.js
 node_modules/
 *.tar.bz2
 results/

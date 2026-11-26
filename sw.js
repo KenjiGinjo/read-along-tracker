@@ -10,7 +10,7 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url)
-  if (event.request.method !== 'GET' || !url.pathname.startsWith('/runtime/')) return
+  if (event.request.method !== 'GET' || !url.pathname.includes('/runtime/')) return
   event.respondWith(serveRuntime(event.request))
 })
 
@@ -19,6 +19,12 @@ async function serveRuntime(request) {
   const hit = await cache.match(request)
   if (hit) return hit
   const response = await fetch(request)
-  if (response.ok) await cache.put(request, response.clone())
+  if (response.ok) {
+    try {
+      await cache.put(request, response.clone())
+    } catch {
+      // A browser can refuse to cache the model. The response is still usable.
+    }
+  }
   return response
 }

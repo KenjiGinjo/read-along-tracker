@@ -2,6 +2,8 @@
 
 Align the current transcript to an English reference sentence and return a status for each word.
 
+Demo: <https://kenjiginjo.github.io/read-along-tracker/>. That page loads the smaller int8 model, about 69 MB, plus the 11 MB wasm runtime.
+
 ## Install
 
 ```bash
