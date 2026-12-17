@@ -18,6 +18,7 @@ const unclear = document.querySelector('#unclear')
 const raw = document.querySelector('#raw')
 const status = document.querySelector('#status')
 const startButton = document.querySelector('#start')
+const againButton = document.querySelector('#again')
 const saveButton = document.querySelector('#save')
 
 let done = new Set()
@@ -56,6 +57,7 @@ if (perfMode && window.PerformanceObserver) {
 }
 
 startButton.addEventListener('click', startReading)
+againButton.addEventListener('click', readAgain)
 saveButton.addEventListener('click', saveReading)
 
 await loadDone()
@@ -127,6 +129,15 @@ async function openMic() {
   })
   audioCtx = new AudioContext()
   await audioCtx.resume()
+}
+
+async function readAgain() {
+  if (saving) return
+  window.clearTimeout(stableTimer)
+  await stopCapture()
+  if (cursor >= CASES.length) cursor = 0
+  showCase()
+  if (worker && workerReady) worker.postMessage({ type: 'reset' })
 }
 
 async function startReading() {

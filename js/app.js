@@ -4,6 +4,7 @@ const SENTENCES = [
   { id: 'door', label: 'Close the door', text: 'Please close the door.' },
   { id: 'water', label: 'More water', text: 'We need more water.' },
   { id: 'yard', label: 'The yard', text: 'The small dog chased the black cat.' },
+  { id: 'yen', label: 'Under ¥200', text: 'I managed under ¥200 last month.' },
 ]
 
 const STATUS_LABEL = {

@@ -180,6 +180,38 @@ test('listen rejects a missing microphone', async () => {
   )
 })
 
+test('a spoken amount matches the written quantity', () => {
+  const view = follow(
+    'Run 200 meters, drink 10 milliliters, and pay 50 dollars.',
+    'Run two hundred meters, drink ten milliliters, and pay fifty dollars.',
+  )
+  assert.deepEqual(marks(view), ['matched', 'matched', 'matched', 'matched', 'matched', 'matched', 'matched', 'matched', 'matched', 'matched'])
+  assert.deepEqual(view.extras, [])
+
+  const minutes = follow('Wait 10 minutes.', 'Wait ten minutes.')
+  assert.deepEqual(marks(minutes), ['matched', 'matched', 'matched'])
+
+  const yen = follow('I managed under ¥200 last month.', 'I managed under two hundred yen last month.')
+  assert.deepEqual(marks(yen), ['matched', 'matched', 'matched', 'matched', 'matched', 'matched'])
+  const bare = follow('I managed under ¥200 last month.', 'I managed under two hundred last month.')
+  assert.deepEqual(marks(bare), ['matched', 'matched', 'matched', 'matched', 'matched', 'matched'])
+
+  const dollars = follow('It costs $200 today.', 'It costs two hundred dollars today.')
+  assert.deepEqual(marks(dollars), ['matched', 'matched', 'matched', 'matched'])
+  const spaced = follow('Drink 10 ml now.', 'Drink ten milliliters now.')
+  assert.deepEqual(marks(spaced), ['matched', 'matched', 'matched', 'matched'])
+})
+
+test('a quantity read with the wrong unit stays unmatched', () => {
+  const view = follow('Run 200 meters today.', 'Run two hundred dollars today.')
+  assert.equal(view.words[0].status, 'matched')
+  assert.notEqual(view.words[1].status, 'matched')
+  assert.equal(view.words[1].text, '200')
+  assert.notEqual(view.words[2].status, 'matched')
+  assert.equal(view.words[2].text, 'meters')
+  assert.equal(view.words.at(-1).status, 'matched')
+})
+
 test('the second half continues after the first half has matched', () => {
   const session = trackSentence(sentence)
   session.update('Please close')
