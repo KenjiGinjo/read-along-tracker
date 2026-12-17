@@ -28,6 +28,8 @@ const done = session.finish()
 
 `update(transcript)` realigns the whole transcript. When recognition arrives in parts, pass the accumulated text. Only English letters, digits, and apostrophes are kept. A reference longer than 200 words, or a transcript longer than 2,000 words or 20,000 characters, throws `RangeError`.
 
+A written amount matches the spoken number and its unit. `200 meters` matches `two hundred meters`. `10 ml` matches `ten milliliters`. `$15` matches `fifteen dollars`, and `two hundred` alone matches `$200`. `¥200` matches `two hundred yen`. A different unit does not match, so `two hundred dollars` does not match `200 meters`. Units cover length, volume, weight, time, dollars, and yen, including `ml`, `km`, `cm`, `mm`, `kg`, and `mg`.
+
 The browser can listen directly, using the model saved at install time. `url` is the address where the page serves that folder. HTTPS is required. `onProgress` reports model loading.
 
 ```js
