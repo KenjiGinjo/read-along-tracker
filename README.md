@@ -2,6 +2,8 @@
 
 Align the current transcript to an English reference sentence and return a status for each word.
 
+[Vocalace](https://www.vocalace.com/) uses this for live read-along, marking each word before the recording is submitted. That flow is described on [Live speech recognition](https://www.vocalace.com/live-speech/).
+
 Demo: <https://kenjiginjo.github.io/read-along-tracker/>. That page loads the smaller int8 model, about 69 MB, plus the 11 MB wasm runtime.
 
 ## Install
